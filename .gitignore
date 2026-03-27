@@ -1,0 +1,48 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Distribution / packaging
+*.egg-info/
+dist/
+build/
+
+# Logs
+logs/
+*.log
+*.out
+*.err
+
+# Model checkpoints (too large for git)
+runs/
+local_runs/
+*.pt
+*.pth
+*.ckpt
+
+# Data
+data/
+*.mat
+*.csv
+*.h5
+*.hdf5
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environment
+.env
+*.env
+venv/
+env/
+
+# MacOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Gemini internal
+.gemini/
