@@ -46,3 +46,9 @@ env/
 
 # Gemini internal
 .gemini/
+
+# Claude Code internal
+.claude/
+
+# Sensitive backup files (contains keys, VPN config, credentials)
+Project Backup files/
