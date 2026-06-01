@@ -265,44 +265,66 @@ class CosineWarmupScheduler(torch.optim.lr_scheduler._LRScheduler):
 
 # ── Training ──────────────────────────────────────────────────────────────────
 
+def evaluate_loader(model, loader, device, use_amp):
+    """Run inference on a DataLoader and return accuracy, preds, labels."""
+    model.eval()
+    correct, total = 0, 0
+    all_preds, all_lbls = [], []
+    with torch.no_grad():
+        for eeg_b, eye_b, lbl_b in loader:
+            eeg_b = eeg_b.to(device, non_blocking=True)
+            eye_b  = eye_b.to(device, non_blocking=True)
+            lbl_b  = lbl_b.to(device, non_blocking=True)
+            with torch.amp.autocast("cuda", enabled=use_amp):
+                out = model(eeg=eeg_b, eye=eye_b)
+            preds = out["logits"].argmax(-1)
+            correct += (preds == lbl_b).sum().item()
+            total   += lbl_b.size(0)
+            all_preds.extend(preds.cpu().numpy().tolist())
+            all_lbls.extend(lbl_b.cpu().numpy().tolist())
+    return correct / max(total, 1), all_preds, all_lbls
+
+
 def train_one_fold(
     model: MAET,
     train_eeg, train_eye, train_labels,
-    test_eeg, test_eye, test_labels,
+    test_eeg,  test_eye,  test_labels,
     config: dict,
     device: torch.device,
+    val_eeg=None, val_eye=None, val_labels=None,
 ) -> Dict:
-    """Train for a fixed number of epochs (no early stopping) and evaluate the
-    FINAL model on the held-out test fold. The test fold is never used for
-    checkpoint selection."""
+    """Train MAET for one CV fold.
+
+    If val_* arrays are provided, checkpoints the model whenever val accuracy
+    improves (patience-based early stopping on the VAL set). The test fold is
+    NEVER used for checkpoint selection — only for final reporting.
+    """
+    import tempfile, os as _os
     training_cfg = config.get("training", {})
-    epochs = training_cfg.get("epochs", 200)
+    epochs     = training_cfg.get("epochs", 200)
     batch_size = training_cfg.get("batch_size", 64)
-    lr = training_cfg.get("learning_rate", 1e-4)
-    wd = training_cfg.get("weight_decay", 0.01)
-    use_amp = device.type == "cuda" and training_cfg.get("use_amp", True)
-    grad_clip = training_cfg.get("gradient_clip", 1.0)
-    num_workers = training_cfg.get("num_workers", 4)
+    lr         = training_cfg.get("learning_rate", 1e-4)
+    wd         = training_cfg.get("weight_decay", 0.01)
+    patience   = training_cfg.get("patience", 30)
+    use_amp    = device.type == "cuda" and training_cfg.get("use_amp", True)
+    grad_clip  = training_cfg.get("gradient_clip", 1.0)
+    num_workers = training_cfg.get("num_workers", 2)
     pin = device.type == "cuda"
 
-    train_ds = TensorDataset(
-        torch.tensor(train_eeg, dtype=torch.float32),
-        torch.tensor(train_eye, dtype=torch.float32),
-        torch.tensor(train_labels, dtype=torch.long),
-    )
-    test_ds = TensorDataset(
-        torch.tensor(test_eeg, dtype=torch.float32),
-        torch.tensor(test_eye, dtype=torch.float32),
-        torch.tensor(test_labels, dtype=torch.long),
-    )
-    train_loader = DataLoader(
-        train_ds, batch_size=batch_size, shuffle=True, drop_last=True,
-        num_workers=num_workers, pin_memory=pin,
-    )
-    test_loader = DataLoader(
-        test_ds, batch_size=batch_size, shuffle=False,
-        num_workers=num_workers, pin_memory=pin,
-    )
+    has_val = val_eeg is not None
+
+    def make_loader(eeg, eye, labels, shuffle):
+        ds = TensorDataset(
+            torch.tensor(eeg,    dtype=torch.float32),
+            torch.tensor(eye,    dtype=torch.float32),
+            torch.tensor(labels, dtype=torch.long),
+        )
+        return DataLoader(ds, batch_size=batch_size, shuffle=shuffle,
+                          drop_last=shuffle, num_workers=num_workers, pin_memory=pin)
+
+    train_loader = make_loader(train_eeg, train_eye, train_labels, shuffle=True)
+    test_loader  = make_loader(test_eeg,  test_eye,  test_labels,  shuffle=False)
+    val_loader   = make_loader(val_eeg, val_eye, val_labels, shuffle=False) if has_val else None
 
     model.to(device)
     optimiser = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=wd)
@@ -312,6 +334,11 @@ def train_one_fold(
     criterion = nn.CrossEntropyLoss()
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
+    best_val_acc = -1.0
+    patience_ctr = 0
+    ckpt = tempfile.NamedTemporaryFile(suffix=".pt", delete=False)
+    ckpt.close()
+
     for epoch in range(epochs):
         model.train()
         total_loss, correct, total = 0.0, 0, 0
@@ -319,52 +346,53 @@ def train_one_fold(
             eeg_b = eeg_b.to(device, non_blocking=True)
             eye_b = eye_b.to(device, non_blocking=True)
             lbl_b = lbl_b.to(device, non_blocking=True)
-
             optimiser.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", enabled=use_amp):
-                out = model(eeg=eeg_b, eye=eye_b)
+                out  = model(eeg=eeg_b, eye=eye_b)
                 loss = criterion(out["logits"], lbl_b)
-
             scaler.scale(loss).backward()
             if grad_clip > 0:
                 scaler.unscale_(optimiser)
                 nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
             scaler.step(optimiser)
             scaler.update()
-
             total_loss += loss.item() * lbl_b.size(0)
-            correct += (out["logits"].argmax(-1) == lbl_b).sum().item()
-            total += lbl_b.size(0)
+            correct    += (out["logits"].argmax(-1) == lbl_b).sum().item()
+            total      += lbl_b.size(0)
         scheduler.step()
 
-        if epoch % 20 == 0 or epoch == epochs - 1:
-            logger.info(
-                f"    Epoch {epoch:3d} | train loss={total_loss/max(total,1):.4f} "
-                f"acc={correct/max(total,1):.4f} | lr={optimiser.param_groups[0]['lr']:.2e}"
-            )
+        if has_val:
+            val_acc, _, _ = evaluate_loader(model, val_loader, device, use_amp)
+            if val_acc > best_val_acc:
+                best_val_acc = val_acc
+                patience_ctr = 0
+                torch.save(model.state_dict(), ckpt.name)
+            else:
+                patience_ctr += 1
 
-    # Final evaluation on the held-out test fold (final model, no selection)
-    model.eval()
-    final_correct, final_total = 0, 0
-    all_preds, all_lbls = [], []
-    with torch.no_grad():
-        for eeg_b, eye_b, lbl_b in test_loader:
-            eeg_b = eeg_b.to(device, non_blocking=True)
-            eye_b = eye_b.to(device, non_blocking=True)
-            lbl_b = lbl_b.to(device, non_blocking=True)
-            with torch.amp.autocast("cuda", enabled=use_amp):
-                out = model(eeg=eeg_b, eye=eye_b)
-            preds = out["logits"].argmax(-1)
-            final_correct += (preds == lbl_b).sum().item()
-            final_total += lbl_b.size(0)
-            all_preds.extend(preds.cpu().numpy().tolist())
-            all_lbls.extend(lbl_b.cpu().numpy().tolist())
+            if epoch % 20 == 0 or epoch == epochs - 1:
+                logger.info(
+                    f"    Epoch {epoch:3d} | train loss={total_loss/max(total,1):.4f} "
+                    f"acc={correct/max(total,1):.4f} | val_acc={val_acc:.4f} "
+                    f"(best={best_val_acc:.4f}) | lr={optimiser.param_groups[0]['lr']:.2e}"
+                )
+            if patience_ctr >= patience:
+                logger.info(f"    Early stopping at epoch {epoch} (best val={best_val_acc:.4f})")
+                break
+        else:
+            if epoch % 20 == 0 or epoch == epochs - 1:
+                logger.info(
+                    f"    Epoch {epoch:3d} | train loss={total_loss/max(total,1):.4f} "
+                    f"acc={correct/max(total,1):.4f} | lr={optimiser.param_groups[0]['lr']:.2e}"
+                )
 
-    return {
-        "accuracy": final_correct / max(final_total, 1),
-        "preds": all_preds,
-        "labels": all_lbls,
-    }
+    # Load best checkpoint if val was used; otherwise use final model
+    if has_val and _os.path.exists(ckpt.name):
+        model.load_state_dict(torch.load(ckpt.name, map_location=device, weights_only=True))
+        _os.unlink(ckpt.name)
+
+    acc, preds, lbls = evaluate_loader(model, test_loader, device, use_amp)
+    return {"accuracy": acc, "preds": preds, "labels": lbls}
 
 
 def fit_apply_zscore(train_eeg, train_eye, eval_eeg, eval_eye):
@@ -381,35 +409,63 @@ def fit_apply_zscore(train_eeg, train_eye, eval_eeg, eval_eye):
 
 # ── Evaluation (4-fold test) ────────────────────────────────────────────────
 
-def run_evaluation(subjects, config, device, output_dir):
-    """Standard subject-dependent 4-fold CV. Reports mean ± std over subjects."""
+def run_evaluation(subjects, config, device, output_dir, val_frac=0.2, seed=42):
+    """Standard subject-dependent 4-fold CV with val-based early stopping.
+
+    For each (subject, fold):
+      - Split into 3 train folds + 1 test fold
+      - Carve a clip-level validation split from the train folds (val_frac of clips)
+      - Z-score: fit on inner-train only, apply to inner-train, val, and test
+      - Train with early stopping on val accuracy
+      - Report accuracy of the best-val checkpoint on the test fold
+    """
     os.makedirs(output_dir, exist_ok=True)
     all_subject_accs, per_subject = [], {}
 
     for subj in subjects:
         sid = subj["subject_id"]
-        eeg, eye, labels, folds = subj["eeg"], subj["eye"], subj["labels"], subj["fold_ids"]
+        eeg, eye, labels = subj["eeg"], subj["eye"], subj["labels"]
+        folds, videos = subj["fold_ids"], subj["video_ids"]
         logger.info(f"\n{'='*64}\nSubject {sid}\n{'='*64}")
 
         fold_accs = []
         for fold_idx in range(NUM_FOLDS):
-            test_mask = folds == fold_idx
+            test_mask  = folds == fold_idx
             train_mask = ~test_mask
             if test_mask.sum() == 0 or train_mask.sum() == 0:
                 logger.warning(f"  Fold {fold_idx}: empty split, skipping")
                 continue
 
-            tr_eeg, tr_eye, te_eeg, te_eye = fit_apply_zscore(
-                eeg[train_mask], eye[train_mask], eeg[test_mask], eye[test_mask]
+            # Carve clip-level val split from the 3 training folds
+            val_within = clip_level_val_split(
+                videos[train_mask], labels[train_mask], val_frac, seed + fold_idx
             )
+            inner_train = train_mask.copy()
+            inner_train[np.where(train_mask)[0][val_within]] = False
+            val_mask_global = np.zeros(len(folds), dtype=bool)
+            val_mask_global[np.where(train_mask)[0][val_within]] = True
+
+            # Z-score: fit on inner-train only
+            eeg_mean, eeg_std = zscore_fit(eeg[inner_train])
+            eye_mean, eye_std = zscore_fit(eye[inner_train])
+            def zs_eeg(x): return (x - eeg_mean) / eeg_std
+            def zs_eye(x): return (x - eye_mean) / eye_std
+
             logger.info(
                 f"\n  Fold {fold_idx+1}/{NUM_FOLDS} — "
-                f"train={int(train_mask.sum())} test={int(test_mask.sum())} windows"
+                f"inner_train={int(inner_train.sum())} "
+                f"val={int(val_mask_global.sum())} "
+                f"test={int(test_mask.sum())} windows"
             )
             model = build_maet(config)
             result = train_one_fold(
-                model, tr_eeg, tr_eye, labels[train_mask],
-                te_eeg, te_eye, labels[test_mask], config, device,
+                model,
+                zs_eeg(eeg[inner_train]), zs_eye(eye[inner_train]), labels[inner_train],
+                zs_eeg(eeg[test_mask]),   zs_eye(eye[test_mask]),   labels[test_mask],
+                config, device,
+                val_eeg=zs_eeg(eeg[val_mask_global]),
+                val_eye=zs_eye(eye[val_mask_global]),
+                val_labels=labels[val_mask_global],
             )
             fold_accs.append(result["accuracy"])
             logger.info(f"  Fold {fold_idx+1} accuracy: {result['accuracy']:.4f}")
@@ -618,7 +674,8 @@ def main():
     if args.tune:
         run_tuning(subjects, config, device, args.output_dir, args.val_frac, args.seed)
     else:
-        run_evaluation(subjects, config, device, args.output_dir)
+        val_frac = config.get("training", {}).get("val_frac", args.val_frac)
+        run_evaluation(subjects, config, device, args.output_dir, val_frac=val_frac, seed=args.seed)
 
 
 if __name__ == "__main__":

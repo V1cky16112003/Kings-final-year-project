@@ -28,9 +28,9 @@ model:
   num_heads: 4               # h = 4 attention heads
   mlp_ratio: 4.0             # FFN hidden = 4 * embed_dim
   qkv_bias: true             # BEiT-style separate q/v bias
-  dropout: 0.0
-  attn_drop: 0.0
-  drop_path_rate: 0.0
+  dropout: 0.1
+  attn_drop: 0.1
+  drop_path_rate: 0.1
   layer_scale_init_values: 0.1   # Layer scale gamma initialisation
   mixffn_start_layer_index: 2    # Layers 0,1 = Adaptive; layer 2 = Mixture
 
@@ -46,9 +46,9 @@ training:
 
   batch_size: 64             # paper uses 64 for subject-dependent
   epochs: 200
-  early_stopping:
-    patience: 30
-    min_delta: 0.001
+  patience: 30               # early stopping on val accuracy (val split from train folds)
+  val_frac: 0.2              # fraction of training CLIPS held out for validation
+  num_workers: 2             # keep low — HPC DataLoader warning at 4
 
   # Scheduler
   scheduler: "cosine_warmup"
