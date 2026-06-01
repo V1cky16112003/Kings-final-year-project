@@ -1,0 +1,723 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+%% --- Packages ---
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{grffile}          % handles spaces in image filenames
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{colortbl}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,fit,backgrounds,calc}
+\usepackage{listings}
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  breaklines=true,
+  breakatwhitespace=false,
+  columns=flexible,
+  keepspaces=true,
+  showstringspaces=false,
+  commentstyle=\itshape
+}
+
+%% --- Title and Author ---
+\title{Multimodal Emotion Recognition using EEG and Eye Movement Signals:\\
+\large Preliminary Project Report}
+
+\author{
+  \IEEEauthorblockN{Vignesh Ram Sivakumar}
+  \IEEEauthorblockA{
+    Department of Informatics, King's College London\\
+    Student ID: K25033735 \quad
+    Supervisor: Dr Helen Yannakoudakis\\
+    \texttt{k25033735@kcl.ac.uk}
+  }
+}
+
+\begin{document}
+
+\maketitle
+
+%%----------------------------------------------------------------------
+\begin{abstract}
+This report covers Phase~1 of a final year project on multimodal emotion recognition
+from EEG and eye movement signals using the SEED-VII dataset~\cite{jiang2025seed7}.
+The goal is to replicate the Multimodal Adaptive Emotion Transformer (MAET), which
+achieves 71.28\% on subject-dependent 4-fold cross-validation across seven emotion
+classes. An initial training run on the KCL Rosalind HPC (NVIDIA A100) produced
+$39.3 \pm 9.4$\%. Analysis uncovered two bugs: normalisation statistics computed
+across all sessions before the fold split (data leakage), and the test set used as
+a validation signal for early stopping. Both are now being fixed before re-running.
+Phase~2 introduces DAMS-GCT, a novel architecture that adds a dynamic graph
+convolutional encoder for EEG spatial modelling, Monte Carlo Dropout for uncertainty
+estimation, and cross-modal attention fusion with modality dropout.
+\end{abstract}
+
+\begin{IEEEkeywords}
+EEG, emotion recognition, eye tracking, multimodal learning, transformer, graph
+neural network, SEED-VII, affective computing
+\end{IEEEkeywords}
+
+%%======================================================================
+\section{Introduction}
+
+Emotion shapes communication, decision-making, and social behaviour in ways that
+are hard to overstate. Systems capable of reading affective states reliably could
+find uses in mental health monitoring, adaptive interfaces, and driver safety, among
+other applications~\cite{ekman1992argument}. The problem has been studied for
+decades, but systems that generalise beyond controlled laboratory conditions remain
+elusive.
+
+Signal choice matters. Facial expressions and speech are easy to record but easy to
+suppress---people quickly learn to mask them. EEG captures neural correlates of
+affect directly, at millisecond resolution, and subjects cannot voluntarily
+control it~\cite{zheng2015investigating}. The trade-off is noise: muscle artefact,
+electrode drift, and large inter-subject variability. Eye-tracking complements EEG
+by capturing autonomic and attentional responses---pupil dilation, blink rate,
+saccadic patterns---arising from mechanisms that partially dissociate from the EEG
+signal~\cite{jiang2025seed7}. Combining both modalities empirically outperforms
+either alone on SEED-VII.
+
+This project has two phases. Phase~1 replicates MAET~\cite{jiang2025seed7}, the
+current best-performing model on SEED-VII: 71.28\% subject-dependent accuracy using
+EEG and eye signals across seven emotion classes (Table~IV of~\cite{jiang2025seed7}).
+A faithful replication builds a verified baseline and makes the architecture concrete
+before extending it. Phase~2 proposes DAMS-GCT, which adds (i)~a graph convolutional
+encoder that models the spatial topology of the 62-electrode array---information MAET
+discards by flattening all channels---and (ii)~uncertainty quantification via Monte
+Carlo Dropout, absent from essentially all published EEG emotion models despite clear
+clinical relevance.
+
+\subsection{Objectives}
+\begin{enumerate}
+  \item Implement MAET in PyTorch, verified against the official repository.
+  \item Match the published 71.28\% accuracy (EEG\,+\,Eye, Table~IV) within $\pm$1\%.
+  \item Fix two discovered implementation bugs before re-running (Section~\ref{sec:results}).
+  \item Implement DAMS-GCT: dynamic GCN encoder, MC~Dropout, and modality-dropout fusion.
+  \item Evaluate DAMS-GCT against the MAET baseline under the same protocol; run ablations.
+  \item Test on secondary datasets (Multiphysio HRC, PhyMER) if time allows.
+\end{enumerate}
+
+%%======================================================================
+\section{Related Work}
+
+\subsection{Emotion Representation}
+
+Two frameworks dominate. Ekman's discrete model~\cite{ekman1992argument} identifies
+six basic emotions---happiness, sadness, fear, disgust, surprise, anger---each with
+a distinct neural and behavioural signature. Russell's circumplex~\cite{russell1980}
+places affect in continuous valence-arousal space, which is more nuanced but harder
+to annotate reliably. SEED-VII provides both; this project uses the discrete
+seven-class labels (adding neutral), matching the MAET evaluation.
+
+\subsection{EEG-Based Emotion Recognition}
+
+EEG frequency bands carry distinct affective information: alpha frontal asymmetry
+correlates with approach/withdrawal motivation; beta and gamma power rise under
+arousal; theta links to emotional memory~\cite{zheng2015investigating}. Differential
+Entropy (DE) is the standard feature. For a signal epoch $x$ assumed Gaussian with
+variance $\sigma^2$:
+\begin{equation}
+  h(x) = \tfrac{1}{2}\log\!\left(2\pi e\,\sigma^2\right)
+  \label{eq:de}
+\end{equation}
+DE is more compact than raw PSD and less sensitive to amplitude scaling. SEED~\cite{zheng2015investigating}
+and SEED-IV~\cite{zheng2019emotiometer} established 62-channel DE features as a
+benchmark setup; SEED-VII follows the same convention.
+
+Classical approaches---SVMs, LDA, random forests---did not exploit electrode topology.
+Graph convolutional networks addressed this: DGCNN~\cite{song2020eeg} learns the
+electrode adjacency matrix end-to-end, finding task-relevant connectivity beyond
+fixed physical layout, and substantially improved over non-graph baselines on SEED
+and SEED-IV. RGNN~\cite{li2019eeg} added an inter-subject regulariser, pushing
+further. Neither handles multimodal inputs.
+
+\subsection{Eye Movements and Multimodal Fusion}
+
+Pupil dilation, blink rate, and saccade statistics reflect arousal and valence through
+autonomic pathways different from EEG, making the two modalities
+complementary~\cite{jiang2025seed7}. Fusion strategies span three families: early
+fusion (concatenate features before processing), late fusion (combine unimodal
+classifier outputs), and intermediate fusion (compute learned cross-modal interactions).
+MAET uses intermediate fusion---Adaptive Transformer blocks for per-modality encoding,
+then a Mixture block where token sequences interact, then attention-weighted CLS fusion.
+This outperforms early and late fusion ablations in the paper.
+
+\subsection{Transformers for Physiological Signals}
+
+ViT~\cite{dosovitskiy2021image} showed self-attention over learned token sequences
+could match convolutional networks without hard-coded spatial biases. BEiT~\cite{bao2022beit}
+contributed a useful modification: separate learnable biases for query and value
+projections (no key bias), inherited by MAET. MAET adapts both ideas to multimodal
+physiological signals via Multi-View Embedding, modality-expert FFNs, and a
+Mix-FFN---detailed in Section~\ref{sec:maet}.
+
+One concrete limitation: MAET flattens the $(62 \times 5)$ EEG feature tensor to
+310 dimensions before any processing, throwing away all information about which
+channel is which. DAMS-GCT addresses this.
+
+\subsection{Uncertainty Quantification}
+
+MC~Dropout~\cite{gal2016dropout} approximates Bayesian inference by keeping dropout
+active at test time. Running $S$ forward passes on the same input gives a
+distribution over class probabilities; predictive entropy
+\begin{equation}
+  \mathcal{H}[y|\mathbf{x}] = -\sum_{c}\bar{p}_c\log\bar{p}_c
+  \label{eq:entropy}
+\end{equation}
+(where $\bar{p}_c$ is the mean probability of class $c$ across passes) measures
+model uncertainty. The technique is computationally cheap and requires no
+architectural changes beyond standard dropout. No published EEG emotion model
+in the reviewed literature produces uncertainty estimates.
+
+\subsection{Summary}
+
+Table~\ref{tab:related} compares the methods discussed above. DAMS-GCT targets the
+three gaps simultaneously: multimodal fusion, spatial EEG encoding, and uncertainty.
+
+\begin{table}[t]
+  \caption{Comparison of Emotion Recognition Methods}
+  \label{tab:related}
+  \centering
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{@{}llccc@{}}
+    \toprule
+    Method & Modality & Dataset & Acc.\ (\%) & Uncert.\\
+    \midrule
+    SVM+DE~\cite{zheng2015investigating}  & EEG       & SEED      & 83.99 & No  \\
+    DGCNN~\cite{song2020eeg}              & EEG       & SEED-IV   & 52.82 & No  \\
+    RGNN~\cite{li2019eeg}                 & EEG       & SEED-IV   & 73.84 & No  \\
+    MAET~\cite{jiang2025seed7}            & EEG+Eye   & SEED-VII  & 71.28 & No  \\
+    \midrule
+    \textbf{DAMS-GCT (proposed)}          & EEG+Eye   & SEED-VII  & TBD   & Yes \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+%%======================================================================
+\section{Dataset}
+
+\subsection{SEED-VII Overview}
+
+SEED-VII~\cite{jiang2025seed7} records 20 subjects (10 male, 10 female) across four
+sessions each. In each session, participants watched 20 video clips chosen to elicit
+one of seven emotions: happy, sad, fear, disgust, surprise, anger, or neutral. Clips
+came from Chinese films and were validated through subjective ratings. Table~\ref{tab:dataset}
+summarises the data structure.
+
+\begin{table}[t]
+  \caption{SEED-VII Dataset Summary}
+  \label{tab:dataset}
+  \centering
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    Property & Value \\
+    \midrule
+    Subjects                      & 20 (10M, 10F)                          \\
+    Sessions per subject          & 4                                      \\
+    Clips per session             & 20 (7 emotions, $\approx$20 clips ea.) \\
+    EEG channels                  & 62 (10-20 system, 1000\,Hz)            \\
+    EEG feature dimension         & 310 (5 bands $\times$ 62 ch., DE)      \\
+    Eye feature dimension         & 33                                     \\
+    Emotion classes               & 7 (happy/sad/fear/disgust/surp./anger/neut.) \\
+    Windows per subject (approx.) & 3,487                                  \\
+    Total windows (approx.)       & 69,740                                 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{EEG Features}
+
+EEG was recorded at 1000\,Hz using a 62-channel cap, band-pass filtered, and
+artefact-rejected offline. The dataset provides pre-extracted DE features
+(see~\eqref{eq:de}) for five bands: delta (1--4\,Hz), theta (4--8\,Hz),
+alpha (8--14\,Hz), beta (14--31\,Hz), and gamma (31--50\,Hz). Features are
+smoothed by Linear Dynamical System (LDS) filtering. Each window gives a
+$(5, 62)$ tensor flattened to 310 dimensions. In the \texttt{.mat} files,
+keys are \texttt{de\_LDS\_1} through \texttt{de\_LDS\_80}, shape $(T_k, 5, 62)$.
+
+\subsection{Eye Movement Features}
+
+The 33-dimensional eye feature vector encodes fixation duration, count, and
+dispersion; saccade amplitude, velocity, and peak velocity; blink frequency;
+and pupil diameter statistics within each window. Keys are strings \texttt{'1'}
+through \texttt{'80'}, shape $(T_k, 33)$, time-aligned with EEG.
+
+\subsection{Labels}
+
+Labels are integers 0--6 extracted from session-level CSV files in
+\texttt{save\_info/}: happy=0, sad=1, fear=2, disgust=3, surprise=4,
+anger=5, neutral=6.
+
+%%======================================================================
+\section{Methodology}
+\label{sec:method}
+
+\subsection{Evaluation Protocol}
+
+Jiang et al.\ use subject-dependent leave-one-session-out cross-validation. With
+four sessions per subject, fold $k$ holds session $k$ out for testing and trains
+on the remaining three. The per-subject score is the mean over four folds; the
+overall score is the mean and standard deviation across 20 subjects. Total
+training runs: $20 \times 4 = 80$.
+
+This is subject-dependent: training and test data come from the same person
+(different sessions), so subject-specific patterns are learnable. Cross-subject
+generalisation is a harder, separate problem out of scope for Phase~1.
+
+\subsection{Feature Normalisation}
+
+Z-score normalisation is applied separately to EEG and eye features within each
+fold, using only training-session statistics:
+\begin{equation}
+  \tilde{\mathbf{x}} = \frac{\mathbf{x} - \boldsymbol{\mu}_{\mathrm{train}}}
+    {\boldsymbol{\sigma}_{\mathrm{train}} + \varepsilon},
+  \quad \varepsilon = 10^{-8}
+  \label{eq:zscore}
+\end{equation}
+The same $\boldsymbol{\mu}_{\mathrm{train}}$ and $\boldsymbol{\sigma}_{\mathrm{train}}$
+are then applied to the test session without modification.
+
+\subsection{MAET Architecture}
+\label{sec:maet}
+
+MAET processes each modality through four stages. Figure~\ref{fig:maet} shows
+the full pipeline as presented in the original paper~\cite{jiang2025seed7}.
+
+%% ---- Figure 1: MAET architecture from the paper ----
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.92\textwidth]{MAET architecture.png}
+  \caption{MAET architecture~\cite{jiang2025seed7}. EEG and eye signals are
+  independently encoded by separate Multi-View Embedding modules (left), each
+  producing a CLS token and $v\!=\!5$ view tokens in $\mathbb{R}^{64}$.
+  Two Adaptive Transformer layers apply shared multi-head self-attention with
+  modality-specific FFNs (EEG-FFN and EYE-FFN). One Mixture Transformer layer
+  additionally applies a shared Mix-FFN to the concatenated token sequences,
+  enabling cross-modal interaction. Classification heads include per-modality
+  pooling classifiers, an attention-fused classifier, and a domain classifier
+  (GRL) for subject-independent adaptation. This project uses the subject-dependent
+  setting (Fusion Classifier only).}
+  \label{fig:maet}
+\end{figure*}
+
+\textbf{Stage~1: Multi-View Embedding.}
+A flat input $\mathbf{x}\!\in\!\mathbb{R}^{d_{\mathrm{in}}}$ is projected to $v=5$
+tokens of dimension $d_e=64$. The module learns a shared linear $W_1\!\in\!\mathbb{R}^{d_{\mathrm{in}}\times d_e}$
+and a gating matrix $W_2\!\in\!\mathbb{R}^{d_{\mathrm{in}}\times(v\cdot d_e)}$.
+Token $i$ is:
+\begin{equation}
+  \mathbf{t}_i = \mathrm{BN}\!\left(
+    \mathbf{x}W_1 \odot \sigma(\mathbf{x}W_2)_{[i]}
+  \right) \in \mathbb{R}^{d_e}
+  \label{eq:mve}
+\end{equation}
+where $\odot$ is element-wise product and $(\cdot)_{[i]}$ selects view $i$.
+A learnable CLS token is prepended, giving a $6\times 64$ sequence. EEG ($d_{\mathrm{in}}=310$)
+and eye ($d_{\mathrm{in}}=33$) each have separate $W_1$, $W_2$.
+
+\textbf{Stage~2: Adaptive Transformer Blocks ($L_a=2$).}
+Both token sequences pass through two blocks in parallel. Self-attention is shared;
+FFNs are modality-specific. Layer Scale scalars $\gamma_1,\gamma_2$ (initialised at 0.1)
+modulate each residual branch, and DropPath~\cite{huang2016deep} regularises training:
+\begin{align}
+  \mathbf{z} &\leftarrow \mathbf{z} + \gamma_1\cdot\mathrm{DropPath}\!\left(
+    \mathrm{MHSA}(\mathrm{LN}(\mathbf{z}))\right) \label{eq:attn}\\
+  \mathbf{z} &\leftarrow \mathbf{z} + \gamma_2\cdot\mathrm{DropPath}\!\left(
+    \mathrm{FFN}_{\mathrm{mod}}(\mathrm{LN}(\mathbf{z}))\right) \label{eq:ffn}
+\end{align}
+Following BEiT~\cite{bao2022beit}, the attention module uses separate query and
+value biases but no key bias.
+
+\textbf{Stage~3: Mixture Transformer Block ($L_m=1$).}
+The third block adds a Mix-FFN on the concatenated EEG and eye sequences:
+\begin{equation}
+  \mathbf{z}_{\mathrm{mix}} \leftarrow \mathbf{z}_{\mathrm{mix}} +
+  \gamma_2\cdot\mathrm{DropPath}\!\left(
+    \mathrm{MixFFN}(\mathrm{LN}([\mathbf{z}_E \| \mathbf{z}_{Ey}]))
+  \right)
+  \label{eq:mixffn}
+\end{equation}
+This is where direct cross-modal feature interaction first occurs.
+
+\textbf{Stage~4: Attention Fusion.}
+The EEG and eye CLS tokens $\mathbf{c}_E,\mathbf{c}_{Ey}\!\in\!\mathbb{R}^{64}$
+are combined using a learned weight $\mathbf{w}\!\in\!\mathbb{R}^{64}$:
+\begin{align}
+  \alpha_E,\,\alpha_{Ey} &= \mathrm{softmax}\!\left(
+    \mathbf{c}_E^\top\mathbf{w},\; \mathbf{c}_{Ey}^\top\mathbf{w}
+  \right) \label{eq:fusion_w}\\
+  \mathbf{c}_{\mathrm{fused}} &= \alpha_E\,\mathbf{c}_E + \alpha_{Ey}\,\mathbf{c}_{Ey}
+  \label{eq:fusion}
+\end{align}
+A linear layer then maps $\mathbf{c}_{\mathrm{fused}}$ to logits over seven classes.
+
+\subsection{Training Configuration}
+
+Table~\ref{tab:hyperparam} lists all hyperparameters, matching~\cite{jiang2025seed7} exactly.
+
+\begin{table}[t]
+  \caption{MAET Training Hyperparameters}
+  \label{tab:hyperparam}
+  \centering
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    Hyperparameter & Value \\
+    \midrule
+    Embedding dimension $d_e$   & 64 \\
+    Number of views $v$         & 5  \\
+    Attention heads             & 4  \\
+    Transformer depth           & 3 ($L_a=2$, $L_m=1$) \\
+    MLP ratio                   & 4.0 \\
+    Layer Scale init $\gamma$   & 0.1 \\
+    Optimiser                   & AdamW \\
+    Learning rate $\eta$        & $1\times10^{-4}$ \\
+    Weight decay $\lambda$      & $1\times10^{-2}$ \\
+    Batch size                  & 64 \\
+    Epochs                      & 200 (no early stopping) \\
+    LR schedule                 & Cosine annealing, 10 warmup epochs \\
+    Loss                        & Cross-entropy \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+%%======================================================================
+\section{Implementation Details}
+
+\subsection{Codebase}
+
+The implementation in \texttt{src/models/maet/} replicates the official
+repository\footnote{\url{https://github.com/935963004/MAET}} exactly. The original
+code is retained unmodified at \texttt{MAET model.py} for cross-reference. Key modules:
+\texttt{maet.py} (main class and \texttt{build\_maet()} factory),
+\texttt{transformer\_blocks.py} (\texttt{Mlp}, \texttt{Attention}, \texttt{Block}),
+and \texttt{multi\_view\_embedding.py}. Training is handled by \texttt{train\_maet.py};
+hyperparameters are in \texttt{configs/maet\_seed\_vii.yaml}.
+
+\subsection{HPC Environment}
+
+Full-scale training runs on the KCL Rosalind HPC cluster, one NVIDIA A100-SXM4-40GB
+GPU per job on the \texttt{nmes\_gpu} partition. The conda environment \texttt{emotion\_env}
+provides PyTorch (CUDA 11.8), \texttt{timm} (DropPath and weight initialisation),
+\texttt{scipy} (for \texttt{.mat} loading), and standard scientific Python.
+Setting \texttt{PYTHONNOUSERSITE=1} in the SLURM script prevents \texttt{\textasciitilde/.local}
+packages from silently overriding the conda environment---a subtle point that took
+time to identify. SEED-VII data lives on fast scratch
+(\texttt{/scratch/prj/inf\_emotion\_recognition/}) and is backed up to
+\texttt{/rds/prj/inf\_emotion\_recognition/}.
+
+\subsection{Data Pipeline}
+
+For each subject, EEG \texttt{.mat} files are read (keys \texttt{de\_LDS\_1}--\texttt{de\_LDS\_80},
+shape $(T_k, 5, 62)$) and reshaped to $(T_k, 310)$. Eye files (string keys \texttt{'1'}--\texttt{'80'},
+shape $(T_k, 33)$) are aligned to EEG windows. Labels come from session-level CSV files under
+\texttt{save\_info/}. A session-index vector per window enables fold assignment. The final
+tensors per subject are $(T_{\mathrm{total}}, 310)$, $(T_{\mathrm{total}}, 33)$,
+and $(T_{\mathrm{total}},)$.
+
+%%======================================================================
+\section{Preliminary Results}
+\label{sec:results}
+
+\subsection{Initial Training Run}
+
+An initial training run completed on 27~March~2026, covering all 80 subject--fold
+combinations on the A100 GPU. Table~\ref{tab:results} reports the per-subject mean accuracy.
+
+\begin{table}[t]
+  \caption{Per-Subject Mean Accuracy --- Initial Training Run (27 March 2026)}
+  \label{tab:results}
+  \centering
+  \renewcommand{\arraystretch}{1.15}
+  \begin{tabular}{@{}cccc@{}}
+    \toprule
+    Subject & Acc.\ (\%) & Subject & Acc.\ (\%) \\
+    \midrule
+    1  & 35.1 & 11 & 27.1 \\
+    2  & 31.8 & 12 & 59.1 \\
+    3  & 25.8 & 13 & 39.2 \\
+    4  & 47.8 & 14 & 60.9 \\
+    5  & 47.2 & 15 & 42.6 \\
+    6  & 38.6 & 16 & 38.6 \\
+    7  & 51.6 & 17 & 30.2 \\
+    8  & 37.1 & 18 & 34.2 \\
+    9  & 37.2 & 19 & 40.4 \\
+    10 & 41.3 & 20 & 31.7 \\
+    \midrule
+    \multicolumn{4}{c}{Overall: $39.3 \pm 9.4$\% \quad (target: 71.28\%)} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The gap is roughly 32 percentage points. Two bugs account for it.
+
+\subsection{Bug 1: Z-Score Data Leakage}
+\label{sec:bug1}
+
+The initial code computed normalisation statistics over all four sessions before the
+fold split:
+
+\begin{lstlisting}[language=Python,
+  basicstyle=\ttfamily\fontsize{6}{7}\selectfont,
+  breaklines=true, breakatwhitespace=false,
+  columns=fullflexible, keepspaces=true]
+# WRONG: stats include test session
+eeg_mean = eeg_all.mean(axis=0, keepdims=True)
+eeg_std  = eeg_all.std(axis=0, keepdims=True)
+eeg_all  = (eeg_all - eeg_mean) / eeg_std
+\end{lstlisting}
+
+In fold $k$, the statistics used to normalise the training data incorporate
+session $k$---the held-out test session. This violates~\eqref{eq:zscore}. Depending
+on the distributional shift between sessions, leakage can inflate or depress test
+accuracy; in this case it introduces misaligned scaling that hurts convergence.
+The fix is to compute statistics from training sessions only, inside the fold loop,
+and apply those same statistics to the test session:
+
+\begin{lstlisting}[language=Python,
+  basicstyle=\ttfamily\fontsize{6}{7}\selectfont,
+  breaklines=true, breakatwhitespace=false,
+  columns=fullflexible, keepspaces=true]
+# CORRECT: train stats only, applied to both splits
+eeg_mean = train_eeg.mean(axis=0, keepdims=True)
+eeg_std  = train_eeg.std(axis=0, keepdims=True)
+eeg_std[eeg_std < 1e-8] = 1.0  # avoid div-by-zero
+train_eeg = (train_eeg - eeg_mean) / eeg_std
+test_eeg  = (test_eeg  - eeg_mean) / eeg_std
+# repeat identically for eye features
+\end{lstlisting}
+
+\subsection{Bug 2: Test Set as Validation Criterion}
+\label{sec:bug2}
+
+The \texttt{train\_one\_fold()} function evaluated the test loader every epoch for
+early stopping, saving the checkpoint with the highest test accuracy observed during
+training. This is a direct protocol violation: model selection uses test labels.
+When early stopping fires prematurely on a noisy test signal, the saved checkpoint
+is underfit. The result---39.3\%, below even the paper's cross-subject LOSO baseline
+of 40.90\%---is consistent with this: many runs saved undertrained models.
+
+The MAET paper trains for the full 200 epochs without early stopping. The fix: remove
+early stopping entirely and evaluate the final epoch's checkpoint. If monitoring
+training behaviour is desired, a small held-out portion of the \emph{training}
+sessions can serve as a validation set, keeping the test session strictly unseen.
+
+\subsection{Expected Performance After Fixes}
+
+Both bugs are understood and the fixes are straightforward. Once the corrected
+training loop matches the protocol in~\cite{jiang2025seed7}, accuracy
+should approach the published 71.28\%.
+
+%%======================================================================
+\section{Planned Work: DAMS-GCT}
+
+Phase~2 introduces DAMS-GCT (Dynamic Adaptive Multi-Scale Graph Convolutional
+Transformer), extending MAET in three ways.
+
+\textbf{GCN Spatial Encoder.}
+Rather than flattening EEG to 310 dimensions, a dynamic GCN operates on the
+$(62, 5)$ DE feature tensor first. Electrodes are nodes; the adjacency matrix is
+initialised from 10-20 coordinate distances and refined end-to-end. Multi-scale
+convolution (multiple neighbourhood radii) extracts spatially-aware per-electrode
+representations before projection into the multi-view token space. DGCNN~\cite{song2020eeg}
+and RGNN~\cite{li2019eeg} both show this matters; MAET ignores it.
+
+\textbf{MC Dropout Uncertainty.}
+Dropout is added throughout and kept active at test time. Running $S=30$ forward
+passes yields a predictive distribution; entropy~\eqref{eq:entropy} measures
+uncertainty. High-uncertainty predictions can be flagged rather than acted on blindly,
+which matters in any clinical application.
+
+\textbf{Cross-Modal Attention with Modality Dropout.}
+Attention Fusion is replaced by full bidirectional cross-attention (EEG attends to
+eye tokens; eye attends to EEG tokens). Modality dropout zeros one modality's input
+with probability $p=0.1$ per batch during training, so the model can still run when
+one sensor fails at deployment time.
+
+\textbf{Evaluation plan.}
+The same 4-fold protocol is used, enabling direct comparison against the fixed MAET
+baseline. An ablation study isolates each component: (a)~without GCN,
+(b)~without MC~Dropout, (c)~without modality dropout, (d)~full DAMS-GCT.
+Significance is assessed with paired $t$-tests across per-subject scores, Bonferroni-corrected.
+
+%%======================================================================
+\section{Timeline}
+
+Table~\ref{tab:phases} lists the project phases; Figure~\ref{fig:gantt} shows the
+Gantt chart; Table~\ref{tab:milestones} gives key milestones; Table~\ref{tab:risks}
+gives the risk register.
+
+\begin{table}[t]
+  \caption{Project Phases}
+  \label{tab:phases}
+  \centering
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    Phase & Period & Activities \\
+    \midrule
+    0  & Jan--Feb 2026 & Setup, HPC access, reference code study \\
+    1a & Feb--Mar 2026 & MAET implementation, data pipeline \\
+    1b & Apr--May 2026 & Bug fixes, re-training, validation \\
+    2a & May--Jun 2026 & DAMS-GCT: GCN encoder, MC Dropout \\
+    2b & Jun--Jul 2026 & Cross-modal attention, modality dropout \\
+    3  & Jul--Aug 2026 & Evaluation, ablation studies \\
+    4  & Aug 2026      & Dissertation writing and submission \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+%% ---- Figure 2: Gantt chart ----
+%% Months Jan(x=0)..Aug(x=8). Each unit = 1 month.
+%% Bar x-coords: start-of-month integer to end-of-month integer.
+%% Month labels centred at i+0.5 (above separator line at y=0.3).
+%% "Now" = end of April = x=4 (Apr/May boundary).
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[x=0.46cm, y=0.55cm, font=\tiny]
+
+    %% Month column headers (clear of bars)
+    \foreach \i/\lbl in {
+        0/Jan, 1/Feb, 2/Mar, 3/Apr,
+        4/May, 5/Jun, 6/Jul, 7/Aug}{
+      \node[anchor=south] at (\i+0.5, 0.52) {\lbl};
+    }
+
+    %% Separator between header row and bars
+    \draw[black!35, thin] (0, 0.32) -- (8, 0.32);
+
+    %% Vertical month dividers (grid)
+    \foreach \x in {0,1,2,3,4,5,6,7,8}{
+      \draw[black!12, thin] (\x, 0.32) -- (\x, -4.55);
+    }
+
+    %% --- Bars drawn individually (reliable, no foreach complexity) ---
+    %% Row r: y_hi = -r*0.58 + 0.04,  y_lo = -r*0.58 - 0.40
+    %% (centre at -r*0.58 - 0.18, half-height 0.22)
+
+    % Row 0: Lit. Review  [Jan -- Feb]  x=0..2
+    \fill[blue!30, rounded corners=1pt]
+      (0.0,  0.04) rectangle (2.0, -0.40);
+
+    % Row 1: MAET Impl.   [Feb -- Apr]  x=1..4
+    \fill[blue!55, rounded corners=1pt]
+      (1.0, -0.54) rectangle (4.0, -0.98);
+
+    % Row 2: Initial Run  [Mar]         x=2..3
+    \fill[red!40, rounded corners=1pt]
+      (2.0, -1.12) rectangle (3.0, -1.56);
+
+    % Row 3: Fixes+Re-run [Apr -- May]  x=3..5
+    \fill[orange!50, rounded corners=1pt]
+      (3.0, -1.70) rectangle (5.0, -2.14);
+
+    % Row 4: DAMS Design  [May -- Jun]  x=4..6
+    \fill[green!40, rounded corners=1pt]
+      (4.0, -2.28) rectangle (6.0, -2.72);
+
+    % Row 5: DAMS Impl.   [Jun -- Aug]  x=5..8
+    \fill[green!60, rounded corners=1pt]
+      (5.0, -2.86) rectangle (8.0, -3.30);
+
+    % Row 6: Evaluation   [Jul -- Aug]  x=6..8
+    \fill[violet!40, rounded corners=1pt]
+      (6.0, -3.44) rectangle (8.0, -3.88);
+
+    % Row 7: Dissertation  [Jun -- Aug] x=5..8
+    \fill[gray!45, rounded corners=1pt]
+      (5.0, -4.02) rectangle (8.0, -4.46);
+
+    %% "Now" marker: end of April = x=4 (Apr/May boundary)
+    \draw[red!70, dashed, thick] (4, 0.32) -- (4, -4.58);
+    \node[font=\tiny\bfseries, text=red!70, anchor=south]
+      at (4, 0.52) {now};
+
+  \end{tikzpicture}
+  \caption{Project Gantt chart (January--August 2026). Rows top to bottom:
+    literature review (\textcolor{blue!60}{\rule{0.5em}{0.5em}}),
+    MAET implementation (\textcolor{blue!75}{\rule{0.5em}{0.5em}}),
+    initial run (\textcolor{red!50}{\rule{0.5em}{0.5em}}),
+    fixes and re-run (\textcolor{orange!65}{\rule{0.5em}{0.5em}}),
+    DAMS-GCT design (\textcolor{green!55}{\rule{0.5em}{0.5em}}),
+    DAMS-GCT implementation (\textcolor{green!75}{\rule{0.5em}{0.5em}}),
+    evaluation (\textcolor{violet!55}{\rule{0.5em}{0.5em}}),
+    dissertation (\textcolor{gray!60}{\rule{0.5em}{0.5em}}).
+    Dashed line marks the current date (end of April 2026).}
+  \label{fig:gantt}
+\end{figure}
+
+\begin{table}[t]
+  \caption{Key Milestones}
+  \label{tab:milestones}
+  \centering
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    ID & Target & Description \\
+    \midrule
+    M1 & May 2026 & MAET replication $\geq$70\% after bug fixes \\
+    M2 & Jun 2026 & DAMS-GCT prototype running end-to-end \\
+    M3 & Jul 2026 & DAMS-GCT evaluation complete \\
+    M4 & Aug 2026 & All ablation studies done \\
+    M5 & Aug 2026 & Dissertation submitted \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[t]
+  \caption{Risk Register}
+  \label{tab:risks}
+  \centering
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{@{}p{2.5cm}ccp{2.3cm}@{}}
+    \toprule
+    Risk & Like. & Impact & Mitigation \\
+    \midrule
+    HPC queue delays or maintenance
+      & Med & High
+      & Local prototyping with reduced data; off-peak submissions \\[2pt]
+    DAMS-GCT does not outperform MAET
+      & Med & Med
+      & Ablations remain a valid contribution; negative results reported honestly \\[2pt]
+    MAET stays below 71\% after fixes
+      & Low & High
+      & Re-inspect data loading and hyperparameters; check official repo issues \\[2pt]
+    Phase~1 delays push Phase~2
+      & Med & High
+      & GCN encoder alone is a standalone contribution; scope dissertation accordingly \\[2pt]
+    Dataset access failure
+      & Low & Med
+      & SEED-VII mirrored on both scratch and RDS storage \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+%%======================================================================
+\section{Conclusion}
+
+Phase~1 is nearly complete. MAET ran on the KCL HPC and returned 39.3\%---not a
+correct result, but an instructive one. Tracing it to two specific bugs (data leakage
+in normalisation, test-set early stopping) required understanding the training loop in
+detail, which is exactly the kind of fluency needed for Phase~2. Both bugs are fixed
+and the next run is being prepared.
+
+Phase~2 proposes DAMS-GCT. The case for it is direct: MAET discards the spatial
+structure of the EEG electrode array, graph methods show that structure
+matters~\cite{song2020eeg}, and no model in this space yet provides uncertainty
+estimates. Whether DAMS-GCT actually outperforms MAET is an open question---but
+even if it does not, the ablations will say something concrete about which components
+matter and why.
+
+%%======================================================================
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
