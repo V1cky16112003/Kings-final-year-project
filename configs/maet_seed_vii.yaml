@@ -8,7 +8,9 @@ dataset:
   data_dir: "/Volumes/inf_emotion_recognition/DataSet/SEED-VII"
   num_classes: 7
   num_subjects: 20
-  num_sessions: 4      # 4 sessions per subject → 4-fold CV
+  num_sessions: 4      # 4 sessions; folds are clip-level, mixing ALL sessions
+                       # (paper §III-C: each fold = 5 clips from each session;
+                       #  NOT leave-one-session-out)
   num_videos: 80       # 80 video stimuli total (20 per session)
 
   # Feature dimensions (from paper Section IV-B)
@@ -60,3 +62,11 @@ training:
   use_amp: true
   compile: true
   num_workers: 4
+
+# ── Hyperparameter tuning grid (paper Section V-A ranges) ────
+# Used only with `python train_maet.py --tune`. The search uses a clip-level
+# validation split carved from the training folds; the test fold is never seen.
+tuning:
+  lr_grid: [0.00003, 0.0001, 0.0003]
+  wd_grid: [0.0001, 0.01, 0.1]
+  embed_dim_grid: [32, 64]

@@ -1,15 +1,29 @@
 #!/usr/bin/env python3
 """
-train_maet.py — MAET Training Script (Exact Paper Replication)
-================================================================
-Subject-dependent 4-fold cross-validation on SEED-VII.
-Each subject's data (4 sessions) is split into 4 folds.
-Train on 3 folds, test on 1. Average over 4 folds = subject accuracy.
-Final accuracy = mean ± std across 20 subjects.
+train_maet.py — MAET Training (Paper Replication, multimodal EEG+Eye)
+====================================================================
+Subject-dependent 4-fold cross-validation on SEED-VII, following the
+protocol described in Jiang et al., IEEE TAFFC 2025:
+
+    §III-C: "Eighty video clips acquired from four sessions in total were
+             divided into four folds. Each fold contained five clips from
+             each session, and all the emotional videos were equal in number."
+    §V-B:   "we merge the data acquired from one subject during all four
+             sessions ... and then partition the data into four folds."
+
+==> This is NOT leave-one-session-out. All four sessions are merged, then
+    cut into four clip-level folds where every fold holds 5 clips from each
+    of the four sessions. Folds split at CLIP granularity, so all windows of
+    a given clip stay together (no within-clip leakage).
+
+Reported number = mean over 4 test folds per subject, then mean ± std
+across the 20 subjects.
+
+Target (paper, Table IV, multimodal EEG+Eye, subject-dependent): 71.28%.
 
 Usage:
     python train_maet.py --config configs/maet_seed_vii.yaml
-    python train_maet.py --config configs/maet_seed_vii.yaml --device cuda --epochs 200
+    python train_maet.py --config configs/maet_seed_vii.yaml --epochs 200 --lr 1e-4
 """
 
 import argparse
@@ -18,14 +32,13 @@ import logging
 import math
 import os
 import sys
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
 import yaml
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
-from tqdm import tqdm
 
 from src.models.maet import MAET, build_maet
 
@@ -36,31 +49,45 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+NUM_TRIALS_PER_SESSION = 20
+NUM_FOLDS = 4
+CLIPS_PER_FOLD_PER_SESSION = NUM_TRIALS_PER_SESSION // NUM_FOLDS  # = 5
+
+
+def clip_to_fold(video_idx_1based: int) -> int:
+    """Map a 1-based global clip index (1..80) to its fold (0..3).
+
+    Clips 1..20 = session 0, 21..40 = session 1, etc. Within each session the
+    trial index is 0..19, and the fold is trial // 5. This gives each fold
+    exactly 5 clips from every session (paper §III-C, Fig. 1).
+    """
+    trial_within_session = (video_idx_1based - 1) % NUM_TRIALS_PER_SESSION
+    return trial_within_session // CLIPS_PER_FOLD_PER_SESSION
+
 
 # ── Data Loading ──────────────────────────────────────────────────────────────
 
 def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
     """
-    Load SEED-VII pre-extracted features and flatten for MAET input.
+    Load SEED-VII pre-extracted features. Returns RAW (un-normalised) features;
+    z-scoring happens per fold on training windows only (no leakage).
 
-    Actual dataset structure (verified by inspecting .mat files):
-      - EEG_features/{sid}.mat: keys 'de_LDS_{1..80}' with shape (T, 5, 62)
-        where T=num windows, 5=freq bands, 62=channels → flatten to (T, 310)
-      - EYE_features/{sid}.mat: keys '{1..80}' with shape (T, 33)
-      - save_info/{sid}_{date}_{session}_save_info.csv: per-video emotion labels
-        embedded in the file path (e.g., '...\\happy\\...')
+    Dataset structure:
+      - EEG_features/{sid}.mat: keys 'de_LDS_{1..80}' shape (T, 5, 62) -> (T, 310)
+      - EYE_features/{sid}.mat: keys '{1..80}' shape (T, 33)
+      - save_info/{sid}_{date}_{session}_save_info.csv: emotion label in path
 
-    Returns list of per-subject dicts:
+    Returns per-subject dicts:
       {
         "subject_id": str,
-        "eeg": ndarray (T_total, 310),
-        "eye": ndarray (T_total, 33),
-        "labels": ndarray (T_total,),     — 7-class emotion labels (0-indexed)
-        "session_ids": ndarray (T_total,), — session index for 4-fold CV
+        "eeg":       ndarray (T_total, 310)  raw,
+        "eye":       ndarray (T_total, 33)   raw,
+        "labels":    ndarray (T_total,)      0..6,
+        "fold_ids":  ndarray (T_total,)      0..3,  (clip-level, mixes sessions)
+        "video_ids": ndarray (T_total,)      1..80, (clip identity, for val splits)
       }
     """
     import csv
-    import re
     from scipy.io import loadmat
 
     eeg_dir = os.path.join(data_dir, "EEG_features")
@@ -71,79 +98,50 @@ def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
         logger.error(f"EEG_features not found at {eeg_dir}")
         sys.exit(1)
 
-    # ── Emotion string → integer label mapping ───────────────────────────
     EMOTION_MAP = {
         "happy": 0, "sad": 1, "fear": 2, "disgust": 3,
         "surprise": 4, "anger": 5, "neutral": 6,
     }
 
-    # ── Build per-subject session→video_indices + per-video-label mapping ─
-    # save_info files are named: {sid}_{date}_{session}_save_info.csv
-    # Each CSV has 20 rows (one per trial/video in that session)
-    # Row format: ['emotion tasks', 'movie\\七类\\{session}\\{emotion}\\file.mp4', score]
-
-    def _parse_save_info(data_dir: str, subject_id: str):
-        """
-        Parse save_info CSVs for a given subject.
-        Returns:
-          labels_per_video: dict { video_global_idx (1-based): int label }
-          session_per_video: dict { video_global_idx (1-based): int session (0-3) }
-        """
-        save_files = sorted([
+    def _parse_labels(subject_id: str) -> Dict[int, int]:
+        """Return {video_global_idx (1-based): emotion label} from save_info CSVs."""
+        save_files = sorted(
             f for f in os.listdir(save_dir)
             if f.startswith(f"{subject_id}_") and f.endswith("_save_info.csv")
-        ])
-
-        labels_per_video = {}
-        session_per_video = {}
-        video_counter = 0  # global video index (0-based, we'll add 1)
-
+        )
+        labels_per_video: Dict[int, int] = {}
         for sf in save_files:
-            # Extract session number from filename: {sid}_{date}_{session}_save_info.csv
-            parts = sf.replace("_save_info.csv", "").split("_")
-            session_idx = int(parts[-1]) - 1  # 1-based → 0-based
-
-            csv_path = os.path.join(save_dir, sf)
-            with open(csv_path, encoding="utf-8-sig") as fh:
-                reader = csv.reader(fh)
-                for row_idx, row in enumerate(reader):
-                    video_global = session_idx * 20 + row_idx + 1  # 1-based
-
-                    # Extract emotion from path: '...\\happy\\...' or '.../happy/...'
+            session_idx = int(sf.replace("_save_info.csv", "").split("_")[-1]) - 1
+            with open(os.path.join(save_dir, sf), encoding="utf-8-sig") as fh:
+                for row_idx, row in enumerate(csv.reader(fh)):
+                    video_global = session_idx * NUM_TRIALS_PER_SESSION + row_idx + 1
+                    label = 6  # default neutral
                     if len(row) >= 2:
                         path = row[1].replace("\\", "/").lower()
-                        emotion_label = 6  # default neutral
                         for emo_name, emo_id in EMOTION_MAP.items():
                             if f"/{emo_name}/" in path:
-                                emotion_label = emo_id
+                                label = emo_id
                                 break
-                        labels_per_video[video_global] = emotion_label
-                    session_per_video[video_global] = session_idx
+                    labels_per_video[video_global] = label
+        return labels_per_video
 
-        return labels_per_video, session_per_video
-
-    # ── Load each subject ─────────────────────────────────────────────────
     subjects = []
     mat_files = sorted(
-        [f for f in os.listdir(eeg_dir) if f.endswith(".mat")],
-        key=lambda x: int(os.path.splitext(x)[0]),  # sort numerically: 1,2,...,20
+        (f for f in os.listdir(eeg_dir) if f.endswith(".mat")),
+        key=lambda x: int(os.path.splitext(x)[0]),
     )
 
     for mat_file in mat_files:
-        sid = os.path.splitext(mat_file)[0]  # e.g. "1", "2", ..., "20"
-        eeg_path = os.path.join(eeg_dir, mat_file)
-        eye_path = os.path.join(eye_dir, mat_file)
-
+        sid = os.path.splitext(mat_file)[0]
         try:
-            eeg_mat = loadmat(eeg_path, squeeze_me=True)
+            eeg_mat = loadmat(os.path.join(eeg_dir, mat_file), squeeze_me=True)
         except Exception as e:
             logger.warning(f"Skipping subject {sid}: {e}")
             continue
 
-        # Parse labels + session mapping from save_info
-        labels_per_video, session_per_video = _parse_save_info(data_dir, sid)
+        labels_per_video = _parse_labels(sid)
 
-        # Load eye features if available
+        eye_path = os.path.join(eye_dir, mat_file)
         eye_mat = None
         if os.path.exists(eye_path):
             try:
@@ -151,95 +149,99 @@ def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
             except Exception:
                 pass
 
-        all_eeg = []
-        all_eye = []
-        all_labels = []
-        all_sessions = []
+        all_eeg, all_eye, all_labels, all_folds, all_videos = [], [], [], [], []
 
         for video_idx in range(1, 81):
-            # ── EEG: try LDS-smoothed DE first ───────────────────────────
             arr = None
-            for key in [f"de_LDS_{video_idx}", f"de_{video_idx}"]:
+            for key in (f"de_LDS_{video_idx}", f"de_{video_idx}"):
                 if key in eeg_mat:
                     arr = np.array(eeg_mat[key], dtype=np.float32)
                     break
             if arr is None:
                 continue
 
-            # Actual shape from .mat: (T, 5, 62) — T windows, 5 bands, 62 channels
-            # Flatten to (T, 310) for MAET input
             T = arr.shape[0]
-            eeg_flat = arr.reshape(T, -1)  # (T, 5*62) = (T, 310)
-            all_eeg.append(eeg_flat)
+            all_eeg.append(arr.reshape(T, -1))  # (T, 5*62) = (T, 310)
 
-            # ── Eye features ─────────────────────────────────────────────
-            # Keys in EYE_features/*.mat are plain integers: '1', '2', ..., '80'
-            if eye_mat is not None:
-                ekey = str(video_idx)
-                if ekey in eye_mat:
-                    earr = np.array(eye_mat[ekey], dtype=np.float32)
-                    if earr.ndim == 1:
-                        earr = earr[np.newaxis, :]  # single window
-                    # Match window count to EEG
-                    if earr.shape[0] > T:
-                        earr = earr[:T]
-                    elif earr.shape[0] < T:
-                        pad = np.zeros((T - earr.shape[0], earr.shape[1]), dtype=np.float32)
-                        earr = np.concatenate([earr, pad], axis=0)
-                    all_eye.append(earr)
-                else:
-                    all_eye.append(np.zeros((T, 33), dtype=np.float32))
+            if eye_mat is not None and str(video_idx) in eye_mat:
+                earr = np.array(eye_mat[str(video_idx)], dtype=np.float32)
+                if earr.ndim == 1:
+                    earr = earr[np.newaxis, :]
+                if earr.shape[0] > T:
+                    earr = earr[:T]
+                elif earr.shape[0] < T:
+                    pad = np.zeros((T - earr.shape[0], earr.shape[1]), dtype=np.float32)
+                    earr = np.concatenate([earr, pad], axis=0)
+                all_eye.append(earr)
             else:
                 all_eye.append(np.zeros((T, 33), dtype=np.float32))
 
-            # ── Label + session from save_info CSVs ──────────────────────
-            label = labels_per_video.get(video_idx, 6)  # fallback: neutral
-            session = session_per_video.get(video_idx, (video_idx - 1) // 20)
-            all_labels.extend([label] * T)
-            all_sessions.extend([session] * T)
+            all_labels.extend([labels_per_video.get(video_idx, 6)] * T)
+            all_folds.extend([clip_to_fold(video_idx)] * T)
+            all_videos.extend([video_idx] * T)
 
         if not all_eeg:
             continue
 
-        eeg_concat = np.concatenate(all_eeg, axis=0)
-        eye_concat = np.concatenate(all_eye, axis=0)
+        eeg_concat = np.concatenate(all_eeg, axis=0).astype(np.float32)
+        eye_concat = np.concatenate(all_eye, axis=0).astype(np.float32)
         labels_arr = np.array(all_labels, dtype=np.int64)
-        sessions_arr = np.array(all_sessions, dtype=np.int64)
-
-        # Z-score normalisation per subject (paper Section V-B)
-        eeg_mean = eeg_concat.mean(axis=0, keepdims=True)
-        eeg_std = eeg_concat.std(axis=0, keepdims=True)
-        eeg_std[eeg_std < 1e-8] = 1.0
-        eeg_concat = ((eeg_concat - eeg_mean) / eeg_std).astype(np.float32)
-
-        eye_mean = eye_concat.mean(axis=0, keepdims=True)
-        eye_std = eye_concat.std(axis=0, keepdims=True)
-        eye_std[eye_std < 1e-8] = 1.0
-        eye_concat = ((eye_concat - eye_mean) / eye_std).astype(np.float32)
-
-        # Label distribution check
-        unique, counts = np.unique(labels_arr, return_counts=True)
+        folds_arr = np.array(all_folds, dtype=np.int64)
+        videos_arr = np.array(all_videos, dtype=np.int64)
 
         subjects.append({
             "subject_id": sid,
             "eeg": eeg_concat,
             "eye": eye_concat,
             "labels": labels_arr,
-            "session_ids": sessions_arr,
+            "fold_ids": folds_arr,
+            "video_ids": videos_arr,
         })
 
+        unique, counts = np.unique(labels_arr, return_counts=True)
+        fold_sizes = {int(f): int((folds_arr == f).sum()) for f in range(NUM_FOLDS)}
         logger.info(
             f"  Subject {sid}: {eeg_concat.shape[0]} windows, "
             f"EEG={eeg_concat.shape}, Eye={eye_concat.shape}, "
-            f"sessions={np.unique(sessions_arr)}, "
-            f"labels={dict(zip(unique, counts))}"
+            f"fold_sizes={fold_sizes}, labels={dict(zip(unique.tolist(), counts.tolist()))}"
         )
 
     logger.info(f"Loaded {len(subjects)} subjects total")
     return subjects
 
 
-# ── Training Loop ─────────────────────────────────────────────────────────────
+def zscore_fit(x: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """Compute per-feature mean/std for z-scoring (train-only)."""
+    mean = x.mean(axis=0, keepdims=True)
+    std = x.std(axis=0, keepdims=True)
+    std[std < 1e-8] = 1.0
+    return mean.astype(np.float32), std.astype(np.float32)
+
+
+def clip_level_val_split(
+    video_ids: np.ndarray, labels: np.ndarray, val_frac: float, seed: int
+) -> np.ndarray:
+    """Carve a validation mask from training windows at CLIP granularity,
+    stratified by emotion. All windows of a clip go entirely to train or val,
+    so there is no within-clip leakage. Returns a boolean val mask over windows.
+    """
+    rng = np.random.RandomState(seed)
+    val_mask = np.zeros(len(video_ids), dtype=bool)
+    # One emotion label per clip; pick val clips per emotion to keep balance.
+    clip_label = {int(v): int(labels[video_ids == v][0]) for v in np.unique(video_ids)}
+    clips = np.array(sorted(clip_label.keys()))
+    clip_emotions = np.array([clip_label[c] for c in clips])
+    for emo in np.unique(clip_emotions):
+        emo_clips = clips[clip_emotions == emo]
+        n_val = max(1, int(round(len(emo_clips) * val_frac)))
+        n_val = min(n_val, len(emo_clips) - 1)  # keep >=1 clip in train
+        val_clips = rng.choice(emo_clips, size=n_val, replace=False)
+        for c in val_clips:
+            val_mask |= video_ids == c
+    return val_mask
+
+
+# ── Scheduler ─────────────────────────────────────────────────────────────────
 
 class CosineWarmupScheduler(torch.optim.lr_scheduler._LRScheduler):
     def __init__(self, optimiser, warmup_epochs, total_epochs, eta_min=1e-6, last_epoch=-1):
@@ -261,29 +263,28 @@ class CosineWarmupScheduler(torch.optim.lr_scheduler._LRScheduler):
         ]
 
 
+# ── Training ──────────────────────────────────────────────────────────────────
+
 def train_one_fold(
     model: MAET,
-    train_eeg: np.ndarray,
-    train_eye: np.ndarray,
-    train_labels: np.ndarray,
-    test_eeg: np.ndarray,
-    test_eye: np.ndarray,
-    test_labels: np.ndarray,
+    train_eeg, train_eye, train_labels,
+    test_eeg, test_eye, test_labels,
     config: dict,
     device: torch.device,
-    fold_dir: str,
 ) -> Dict:
-    """Train and evaluate one fold. Returns test metrics."""
-    os.makedirs(fold_dir, exist_ok=True)
+    """Train for a fixed number of epochs (no early stopping) and evaluate the
+    FINAL model on the held-out test fold. The test fold is never used for
+    checkpoint selection."""
     training_cfg = config.get("training", {})
     epochs = training_cfg.get("epochs", 200)
     batch_size = training_cfg.get("batch_size", 64)
     lr = training_cfg.get("learning_rate", 1e-4)
     wd = training_cfg.get("weight_decay", 0.01)
-    patience = training_cfg.get("early_stopping", {}).get("patience", 30)
     use_amp = device.type == "cuda" and training_cfg.get("use_amp", True)
+    grad_clip = training_cfg.get("gradient_clip", 1.0)
+    num_workers = training_cfg.get("num_workers", 4)
+    pin = device.type == "cuda"
 
-    # Create DataLoaders
     train_ds = TensorDataset(
         torch.tensor(train_eeg, dtype=torch.float32),
         torch.tensor(train_eye, dtype=torch.float32),
@@ -294,9 +295,6 @@ def train_one_fold(
         torch.tensor(test_eye, dtype=torch.float32),
         torch.tensor(test_labels, dtype=torch.long),
     )
-
-    num_workers = training_cfg.get("num_workers", 4)
-    pin = device.type == "cuda"
     train_loader = DataLoader(
         train_ds, batch_size=batch_size, shuffle=True, drop_last=True,
         num_workers=num_workers, pin_memory=pin,
@@ -306,26 +304,17 @@ def train_one_fold(
         num_workers=num_workers, pin_memory=pin,
     )
 
-    # Optimiser & Scheduler
     model.to(device)
     optimiser = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=wd)
     scheduler = CosineWarmupScheduler(
-        optimiser,
-        training_cfg.get("warmup_epochs", 10),
-        epochs,
+        optimiser, training_cfg.get("warmup_epochs", 10), epochs
     )
     criterion = nn.CrossEntropyLoss()
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
-    grad_clip = training_cfg.get("gradient_clip", 1.0)
-
-    best_val_acc = 0.0
-    patience_counter = 0
 
     for epoch in range(epochs):
-        # ── Train ─────────────────────────────────────────────────────────
         model.train()
         total_loss, correct, total = 0.0, 0, 0
-
         for eeg_b, eye_b, lbl_b in train_loader:
             eeg_b = eeg_b.to(device, non_blocking=True)
             eye_b = eye_b.to(device, non_blocking=True)
@@ -344,57 +333,20 @@ def train_one_fold(
             scaler.update()
 
             total_loss += loss.item() * lbl_b.size(0)
-            preds = out["logits"].argmax(dim=-1)
-            correct += (preds == lbl_b).sum().item()
+            correct += (out["logits"].argmax(-1) == lbl_b).sum().item()
             total += lbl_b.size(0)
-
         scheduler.step()
-        train_acc = correct / max(total, 1)
-        train_loss = total_loss / max(total, 1)
 
-        # ── Evaluate ──────────────────────────────────────────────────────
-        model.eval()
-        val_correct, val_total = 0, 0
-        with torch.no_grad():
-            for eeg_b, eye_b, lbl_b in test_loader:
-                eeg_b = eeg_b.to(device, non_blocking=True)
-                eye_b = eye_b.to(device, non_blocking=True)
-                lbl_b = lbl_b.to(device, non_blocking=True)
-                with torch.amp.autocast("cuda", enabled=use_amp):
-                    out = model(eeg=eeg_b, eye=eye_b)
-                preds = out["logits"].argmax(dim=-1)
-                val_correct += (preds == lbl_b).sum().item()
-                val_total += lbl_b.size(0)
-
-        val_acc = val_correct / max(val_total, 1)
-
-        if epoch % 10 == 0 or epoch == epochs - 1:
+        if epoch % 20 == 0 or epoch == epochs - 1:
             logger.info(
-                f"  Epoch {epoch:3d} | "
-                f"Train: loss={train_loss:.4f} acc={train_acc:.4f} | "
-                f"Val: acc={val_acc:.4f} | "
-                f"LR: {optimiser.param_groups[0]['lr']:.6f}"
+                f"    Epoch {epoch:3d} | train loss={total_loss/max(total,1):.4f} "
+                f"acc={correct/max(total,1):.4f} | lr={optimiser.param_groups[0]['lr']:.2e}"
             )
 
-        # ── Early stopping ────────────────────────────────────────────────
-        if val_acc > best_val_acc:
-            best_val_acc = val_acc
-            patience_counter = 0
-            torch.save(model.state_dict(), os.path.join(fold_dir, "best.pt"))
-        else:
-            patience_counter += 1
-            if patience_counter >= patience:
-                logger.info(f"  Early stopping at epoch {epoch}")
-                break
-
-    # Load best and final evaluate
-    best_path = os.path.join(fold_dir, "best.pt")
-    if os.path.exists(best_path):
-        model.load_state_dict(torch.load(best_path, map_location=device, weights_only=True))
-
+    # Final evaluation on the held-out test fold (final model, no selection)
     model.eval()
     final_correct, final_total = 0, 0
-    all_preds, all_labels = [], []
+    all_preds, all_lbls = [], []
     with torch.no_grad():
         for eeg_b, eye_b, lbl_b in test_loader:
             eeg_b = eeg_b.to(device, non_blocking=True)
@@ -402,33 +354,222 @@ def train_one_fold(
             lbl_b = lbl_b.to(device, non_blocking=True)
             with torch.amp.autocast("cuda", enabled=use_amp):
                 out = model(eeg=eeg_b, eye=eye_b)
-            preds = out["logits"].argmax(dim=-1)
+            preds = out["logits"].argmax(-1)
             final_correct += (preds == lbl_b).sum().item()
             final_total += lbl_b.size(0)
-            all_preds.extend(preds.cpu().numpy())
-            all_labels.extend(lbl_b.cpu().numpy())
+            all_preds.extend(preds.cpu().numpy().tolist())
+            all_lbls.extend(lbl_b.cpu().numpy().tolist())
 
-    final_acc = final_correct / max(final_total, 1)
-    return {"accuracy": final_acc, "preds": all_preds, "labels": all_labels}
+    return {
+        "accuracy": final_correct / max(final_total, 1),
+        "preds": all_preds,
+        "labels": all_lbls,
+    }
+
+
+def fit_apply_zscore(train_eeg, train_eye, eval_eeg, eval_eye):
+    """Z-score EEG+Eye: fit on train windows only, apply to train and eval."""
+    eeg_mean, eeg_std = zscore_fit(train_eeg)
+    eye_mean, eye_std = zscore_fit(train_eye)
+    return (
+        (train_eeg - eeg_mean) / eeg_std,
+        (train_eye - eye_mean) / eye_std,
+        (eval_eeg - eeg_mean) / eeg_std,
+        (eval_eye - eye_mean) / eye_std,
+    )
+
+
+# ── Evaluation (4-fold test) ────────────────────────────────────────────────
+
+def run_evaluation(subjects, config, device, output_dir):
+    """Standard subject-dependent 4-fold CV. Reports mean ± std over subjects."""
+    os.makedirs(output_dir, exist_ok=True)
+    all_subject_accs, per_subject = [], {}
+
+    for subj in subjects:
+        sid = subj["subject_id"]
+        eeg, eye, labels, folds = subj["eeg"], subj["eye"], subj["labels"], subj["fold_ids"]
+        logger.info(f"\n{'='*64}\nSubject {sid}\n{'='*64}")
+
+        fold_accs = []
+        for fold_idx in range(NUM_FOLDS):
+            test_mask = folds == fold_idx
+            train_mask = ~test_mask
+            if test_mask.sum() == 0 or train_mask.sum() == 0:
+                logger.warning(f"  Fold {fold_idx}: empty split, skipping")
+                continue
+
+            tr_eeg, tr_eye, te_eeg, te_eye = fit_apply_zscore(
+                eeg[train_mask], eye[train_mask], eeg[test_mask], eye[test_mask]
+            )
+            logger.info(
+                f"\n  Fold {fold_idx+1}/{NUM_FOLDS} — "
+                f"train={int(train_mask.sum())} test={int(test_mask.sum())} windows"
+            )
+            model = build_maet(config)
+            result = train_one_fold(
+                model, tr_eeg, tr_eye, labels[train_mask],
+                te_eeg, te_eye, labels[test_mask], config, device,
+            )
+            fold_accs.append(result["accuracy"])
+            logger.info(f"  Fold {fold_idx+1} accuracy: {result['accuracy']:.4f}")
+
+        if fold_accs:
+            subj_acc = float(np.mean(fold_accs))
+            all_subject_accs.append(subj_acc)
+            per_subject[sid] = subj_acc
+            logger.info(f"\n  Subject {sid} — 4-fold mean accuracy: {subj_acc:.4f}")
+
+    if all_subject_accs:
+        mean_acc = float(np.mean(all_subject_accs))
+        std_acc = float(np.std(all_subject_accs))
+        logger.info(f"\n{'='*64}")
+        logger.info(f"FINAL: {mean_acc*100:.2f}% ± {std_acc*100:.2f}%  "
+                    f"(n={len(all_subject_accs)} subjects)")
+        logger.info(f"Target (paper Table IV, multimodal): 71.28%")
+        logger.info(f"{'='*64}")
+        with open(os.path.join(output_dir, "results.json"), "w") as f:
+            json.dump({
+                "per_subject_accuracy": per_subject,
+                "mean_accuracy": mean_acc,
+                "std_accuracy": std_acc,
+                "target_accuracy": 0.7128,
+                "config": config,
+            }, f, indent=2)
+
+
+# ── Hyperparameter tuning (validation split, never touches test) ─────────────
+
+def run_tuning(subjects, config, device, output_dir, val_frac, seed):
+    """Grid-search the paper's HP grid using a clip-level validation split carved
+    from the TRAINING folds only. The test fold is never used here. Picks one
+    global winner by mean validation accuracy across all (subject, fold) pairs.
+    """
+    os.makedirs(output_dir, exist_ok=True)
+    tune_cfg = config.get("tuning", {})
+    lr_grid = tune_cfg.get("lr_grid", [3e-5, 1e-4, 3e-4])
+    wd_grid = tune_cfg.get("wd_grid", [1e-4, 1e-2, 1e-1])
+    dim_grid = tune_cfg.get("embed_dim_grid", [32, 64])
+    combos = [(lr, wd, dim) for dim in dim_grid for lr in lr_grid for wd in wd_grid]
+
+    logger.info(f"\n{'='*64}")
+    logger.info(f"TUNING — {len(combos)} HP combos, val_frac={val_frac}, "
+                f"subjects={[s['subject_id'] for s in subjects]}")
+    logger.info(f"  grid: lr={lr_grid} wd={wd_grid} embed_dim={dim_grid}")
+    logger.info(f"{'='*64}")
+
+    # combo_key -> list of validation accuracies (one per subject/fold)
+    combo_scores: Dict[Tuple, List[float]] = {c: [] for c in combos}
+
+    for subj in subjects:
+        sid = subj["subject_id"]
+        eeg, eye, labels = subj["eeg"], subj["eye"], subj["labels"]
+        folds, videos = subj["fold_ids"], subj["video_ids"]
+
+        for fold_idx in range(NUM_FOLDS):
+            train_mask = folds != fold_idx       # the 3 training folds only
+            if train_mask.sum() == 0:
+                continue
+            # Carve a clip-level validation split from the training windows.
+            val_within = clip_level_val_split(
+                videos[train_mask], labels[train_mask], val_frac, seed + fold_idx
+            )
+            tr_eeg_raw = eeg[train_mask][~val_within]
+            tr_eye_raw = eye[train_mask][~val_within]
+            tr_lbl = labels[train_mask][~val_within]
+            va_eeg_raw = eeg[train_mask][val_within]
+            va_eye_raw = eye[train_mask][val_within]
+            va_lbl = labels[train_mask][val_within]
+
+            tr_eeg, tr_eye, va_eeg, va_eye = fit_apply_zscore(
+                tr_eeg_raw, tr_eye_raw, va_eeg_raw, va_eye_raw
+            )
+
+            for (lr, wd, dim) in combos:
+                cfg = json.loads(json.dumps(config))  # deep copy
+                cfg["training"]["learning_rate"] = lr
+                cfg["training"]["weight_decay"] = wd
+                cfg["model"]["embed_dim"] = dim
+                model = build_maet(cfg)
+                res = train_one_fold(
+                    model, tr_eeg, tr_eye, tr_lbl,
+                    va_eeg, va_eye, va_lbl, cfg, device,
+                )
+                combo_scores[(lr, wd, dim)].append(res["accuracy"])
+            logger.info(f"  Subject {sid} fold {fold_idx+1}: evaluated {len(combos)} combos "
+                        f"(train={int((~val_within).sum())} val={int(val_within.sum())})")
+
+    # Rank combos by mean validation accuracy
+    ranked = sorted(
+        ((np.mean(v), np.std(v), k) for k, v in combo_scores.items() if v),
+        key=lambda x: x[0], reverse=True,
+    )
+    logger.info(f"\n{'='*64}\nTUNING RESULTS (ranked by mean val acc)\n{'='*64}")
+    for mean_v, std_v, (lr, wd, dim) in ranked:
+        logger.info(f"  lr={lr:<7} wd={wd:<7} embed_dim={dim:<3} | "
+                    f"val_acc={mean_v*100:.2f}% ± {std_v*100:.2f}%")
+
+    best_mean, best_std, (blr, bwd, bdim) = ranked[0]
+    logger.info(f"\nBEST: lr={blr} wd={bwd} embed_dim={bdim} "
+                f"(val_acc={best_mean*100:.2f}%)")
+    logger.info("Run the FULL 4-fold test evaluation with:")
+    logger.info(f"  python train_maet.py --config {config.get('_config_path','configs/maet_seed_vii.yaml')} "
+                f"--lr {blr} --weight-decay {bwd} --embed-dim {bdim}")
+
+    with open(os.path.join(output_dir, "tuning_results.json"), "w") as f:
+        json.dump({
+            "ranked": [
+                {"lr": lr, "weight_decay": wd, "embed_dim": dim,
+                 "val_acc_mean": float(m), "val_acc_std": float(s)}
+                for m, s, (lr, wd, dim) in ranked
+            ],
+            "best": {"lr": blr, "weight_decay": bwd, "embed_dim": bdim,
+                     "val_acc_mean": float(best_mean)},
+            "val_frac": val_frac,
+            "subjects_used": [s["subject_id"] for s in subjects],
+        }, f, indent=2)
 
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 
+def select_subjects(subjects, subject_arg):
+    """Filter loaded subjects by a comma-separated list of IDs (e.g. '1' or '1,2,3')."""
+    if not subject_arg:
+        return subjects
+    wanted = {s.strip() for s in subject_arg.split(",") if s.strip()}
+    chosen = [s for s in subjects if s["subject_id"] in wanted]
+    missing = wanted - {s["subject_id"] for s in chosen}
+    if missing:
+        logger.warning(f"Requested subjects not found: {sorted(missing)}")
+    if not chosen:
+        logger.error("No matching subjects after --subject filter!")
+        sys.exit(1)
+    return chosen
+
+
 def main():
-    parser = argparse.ArgumentParser(description="Train MAET (paper replication)")
+    parser = argparse.ArgumentParser(description="Train MAET (paper replication, multimodal)")
     parser.add_argument("--config", type=str, default="configs/maet_seed_vii.yaml")
     parser.add_argument("--epochs", type=int, default=None)
     parser.add_argument("--batch-size", type=int, default=None)
     parser.add_argument("--lr", type=float, default=None)
+    parser.add_argument("--weight-decay", type=float, default=None)
     parser.add_argument("--embed-dim", type=int, default=None)
     parser.add_argument("--device", type=str, default="auto")
-    parser.add_argument("--data-dir", type=str, default=None, help="Override dataset directory")
+    parser.add_argument("--data-dir", type=str, default=None)
     parser.add_argument("--output-dir", type=str, default="runs/maet")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--subject", type=str, default=None,
+                        help="Run only these subject IDs (comma-separated, e.g. '1' or '1,2,3')")
+    parser.add_argument("--tune", action="store_true",
+                        help="Grid-search HPs on a validation split (does NOT evaluate the test fold)")
+    parser.add_argument("--val-frac", type=float, default=0.25,
+                        help="Fraction of training CLIPS held out for validation during --tune")
     args = parser.parse_args()
 
-    # Load config
-    with open(args.config, "r") as f:
+    with open(args.config) as f:
         config = yaml.safe_load(f)
+    config["_config_path"] = args.config
 
     if args.epochs:
         config["training"]["epochs"] = args.epochs
@@ -436,12 +577,16 @@ def main():
         config["training"]["batch_size"] = args.batch_size
     if args.lr:
         config["training"]["learning_rate"] = args.lr
+    if args.weight_decay is not None:
+        config["training"]["weight_decay"] = args.weight_decay
     if args.embed_dim:
         config["model"]["embed_dim"] = args.embed_dim
     if args.data_dir:
         config["dataset"]["data_dir"] = args.data_dir
 
-    # Resolve device
+    torch.manual_seed(args.seed)
+    np.random.seed(args.seed)
+
     if args.device == "auto":
         if torch.cuda.is_available():
             device = torch.device("cuda")
@@ -452,99 +597,28 @@ def main():
     else:
         device = torch.device(args.device)
 
-    logger.info("=" * 60)
-    logger.info("MAET — Multimodal Adaptive Emotion Transformer")
-    logger.info("Exact replication of Jiang et al., IEEE TAFFC 2025")
-    logger.info("=" * 60)
-    logger.info(f"Device: {device}")
-    logger.info(f"Config: {args.config}")
+    logger.info("=" * 64)
+    logger.info("MAET — multimodal EEG+Eye, subject-dependent 4-fold CV")
+    logger.info("Clip-level folds mixing all 4 sessions (paper §III-C / §V-B)")
+    logger.info("=" * 64)
+    logger.info(f"Device: {device} | mode={'TUNE' if args.tune else 'EVAL'} | "
+                f"lr={config['training']['learning_rate']} "
+                f"wd={config['training']['weight_decay']} "
+                f"embed_dim={config['model']['embed_dim']} "
+                f"epochs={config['training']['epochs']}")
 
-    # ── Load data ─────────────────────────────────────────────────────────
-    data_dir = config["dataset"]["data_dir"]
-    subjects = load_seed_vii_for_maet(data_dir)
+    subjects = load_seed_vii_for_maet(config["dataset"]["data_dir"])
     if not subjects:
         logger.error("No subjects loaded!")
         sys.exit(1)
+    subjects = select_subjects(subjects, args.subject)
+    logger.info(f"Running on {len(subjects)} subject(s): "
+                f"{[s['subject_id'] for s in subjects]}")
 
-    # ── Subject-dependent 4-fold CV ───────────────────────────────────────
-    all_subject_accs = []
-    os.makedirs(args.output_dir, exist_ok=True)
-
-    for subj in subjects:
-        sid = subj["subject_id"]
-        logger.info(f"\n{'='*60}")
-        logger.info(f"Subject {sid}")
-        logger.info(f"{'='*60}")
-
-        eeg = subj["eeg"]       # (T, 310)
-        eye = subj["eye"]       # (T, F)
-        labels = subj["labels"] # (T,)
-        sessions = subj["session_ids"]  # (T,)
-
-        unique_sessions = sorted(np.unique(sessions))
-        fold_accs = []
-
-        for fold_idx, test_session in enumerate(unique_sessions):
-            logger.info(f"\n  Fold {fold_idx+1}/4 — test session: {test_session}")
-
-            # Split by session
-            test_mask = sessions == test_session
-            train_mask = ~test_mask
-
-            train_eeg = eeg[train_mask]
-            train_eye = eye[train_mask]
-            train_labels = labels[train_mask]
-            test_eeg = eeg[test_mask]
-            test_eye = eye[test_mask]
-            test_labels = labels[test_mask]
-
-            if len(train_labels) == 0 or len(test_labels) == 0:
-                logger.warning(f"  Skipping fold {fold_idx} — empty split")
-                continue
-
-            # Build fresh model for each fold
-            model = build_maet(config)
-
-            # Compile if enabled
-            if device.type == "cuda" and config.get("training", {}).get("compile", False):
-                if hasattr(torch, "compile"):
-                    model = torch.compile(model)
-
-            fold_dir = os.path.join(args.output_dir, f"subject_{sid}", f"fold_{fold_idx}")
-            result = train_one_fold(
-                model, train_eeg, train_eye, train_labels,
-                test_eeg, test_eye, test_labels,
-                config, device, fold_dir,
-            )
-
-            fold_accs.append(result["accuracy"])
-            logger.info(f"  Fold {fold_idx+1} accuracy: {result['accuracy']:.4f}")
-
-        if fold_accs:
-            subj_acc = np.mean(fold_accs)
-            all_subject_accs.append(subj_acc)
-            logger.info(f"\n  Subject {sid} — 4-fold mean accuracy: {subj_acc:.4f}")
-
-    # ── Final results ─────────────────────────────────────────────────────
-    if all_subject_accs:
-        mean_acc = np.mean(all_subject_accs)
-        std_acc = np.std(all_subject_accs)
-        logger.info(f"\n{'='*60}")
-        logger.info(f"FINAL RESULT: {mean_acc*100:.2f}% ± {std_acc*100:.2f}%")
-        logger.info(f"Target:       85.39% (paper multimodal)")
-        logger.info(f"{'='*60}")
-
-        summary = {
-            "per_subject_accuracy": {
-                subj["subject_id"]: float(acc)
-                for subj, acc in zip(subjects, all_subject_accs)
-            },
-            "mean_accuracy": float(mean_acc),
-            "std_accuracy": float(std_acc),
-            "target_accuracy": 0.8539,
-        }
-        with open(os.path.join(args.output_dir, "results.json"), "w") as f:
-            json.dump(summary, f, indent=2)
+    if args.tune:
+        run_tuning(subjects, config, device, args.output_dir, args.val_frac, args.seed)
+    else:
+        run_evaluation(subjects, config, device, args.output_dir)
 
 
 if __name__ == "__main__":
