@@ -22,3 +22,31 @@ def test_eeg_vector_to_nodes_ordering():
     assert nodes[0, 2, 3].item() == 3 * 1000 + 2
     assert nodes[0, 61, 0].item() == 0 * 1000 + 61
     assert nodes[0, 0, 4].item() == 4 * 1000 + 0
+
+
+def test_gnn_eye_model_forward_shapes():
+    from src.models.ua_maet.gnn_eeg_model import GnnEyeModel
+    model = GnnEyeModel(eeg_dim=310, eye_dim=33, num_classes=7,
+                        embed_dim=64, gnn_hidden=32, gnn_layers=2, dropout=0.1)
+    model.eval()
+    eeg = torch.randn(4, 310)
+    eye = torch.randn(4, 33)
+    out = model(eeg=eeg, eye=eye)
+    assert set(out.keys()) >= {"logits", "probs"}
+    assert out["logits"].shape == (4, 7)
+    assert out["probs"].shape == (4, 7)
+    assert torch.allclose(out["probs"].sum(-1), torch.ones(4), atol=1e-5)
+
+
+def test_gnn_eye_model_backward_runs():
+    from src.models.ua_maet.gnn_eeg_model import GnnEyeModel
+    import torch.nn.functional as F
+    model = GnnEyeModel(embed_dim=32, gnn_hidden=32, gnn_layers=2, dropout=0.0)
+    eeg = torch.randn(8, 310, requires_grad=False)
+    eye = torch.randn(8, 33)
+    labels = torch.randint(0, 7, (8,))
+    out = model(eeg=eeg, eye=eye)
+    loss = F.cross_entropy(out["logits"], labels)
+    loss.backward()
+    grads = [p.grad is not None for p in model.parameters() if p.requires_grad]
+    assert any(grads)
