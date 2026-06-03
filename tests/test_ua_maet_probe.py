@@ -50,3 +50,26 @@ def test_gnn_eye_model_backward_runs():
     loss.backward()
     grads = [p.grad is not None for p in model.parameters() if p.requires_grad]
     assert any(grads)
+
+
+def test_weighted_cross_entropy_uniform_matches_mean():
+    from src.models.ua_maet.losses import weighted_cross_entropy
+    import torch.nn.functional as F
+    logits = torch.randn(16, 7)
+    labels = torch.randint(0, 7, (16,))
+    w = torch.ones(16)
+    got = weighted_cross_entropy(logits, labels, w)
+    ref = F.cross_entropy(logits, labels)  # mean reduction
+    assert torch.allclose(got, ref, atol=1e-5)
+
+
+def test_weighted_cross_entropy_zero_weight_excludes_sample():
+    from src.models.ua_maet.losses import weighted_cross_entropy
+    import torch.nn.functional as F
+    logits = torch.randn(4, 7)
+    labels = torch.randint(0, 7, (4,))
+    w = torch.tensor([1.0, 1.0, 0.0, 0.0])
+    got = weighted_cross_entropy(logits, labels, w)
+    # Should equal the mean CE over only the first two samples.
+    ref = F.cross_entropy(logits[:2], labels[:2])
+    assert torch.allclose(got, ref, atol=1e-5)
