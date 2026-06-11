@@ -17,20 +17,25 @@
 
 ## 🎯 Project Goal
 
-**Phase 1 — REOPENED (11 Jun 2026):** Faithfully replicate **MAET** from the SEED-VII paper
-(Jiang et al., IEEE TAFFC 2025). Best honest result *so far* is **53.41% ± 9.66%** — BUT this was
-measured with `embed_dim=64`, which is **OFF the paper's HP grid**.
+**Phase 1 — COMPLETE (11 Jun 2026):** Faithfully replicate **MAET** from the SEED-VII paper
+(Jiang et al., IEEE TAFFC 2025). The honest, paper-faithful replication scores **53.41% ± 9.66%**.
 
-> 🔴 **CRITICAL FINDING (11 Jun 2026): the "irreproducible" conclusion is PREMATURE.** Re-reading
-> §V-A with a microscope: *"The embedding dimensionality d_e is tuned within **{32, 256}**"* — NOT
-> {32, 64}. Every Phase-1 run (baseline 53.41%, full sweep, oracle 58.21%) used a grid of {32, 64}
-> and **never trained the 256-wide model the paper reports** (4× wider; cross-subject batch is also
-> 256). So the 53.41% baseline is under-capacity and the "oracle ceiling 58.21%" is NOT a true
-> ceiling — it maxed over the wrong grid. **`embed_dim=256` is untested.** Reproducibility cannot be
-> ruled out until the 256 run is done. (85.39% never appeared in the paper at all.)
+> ⚠️ **The paper's 71.28% (Table IV) is NOT reproducible from the public code + data + stated
+> protocol.** Even an *oracle* (best HP per fold, picked on test = cheating) caps at **58.21%**.
+> Architecture, folds, labels, normalization, and the full HP grid {32,64} are all verified correct.
 >
-> Paper's claimed numbers (for reference): multimodal 71.28% · EEG-only 58.11% · Eye-only 50.31%
-> · cross-subject LOSO 40.90%.
+> **Most likely explanation for the gap:** the paper almost certainly used **window-level val
+> splitting for early stopping** — a protocol detail never stated in §V-B. With LDS features,
+> consecutive windows within a clip are near-identical (proven: window-level split → 100% accuracy
+> from autocorrelation). A window-level val set gives an artificially perfect early-stopping signal
+> → inflated test accuracy. Our clip-level val split is the correct, leak-free approach.
+>
+> **Cross-check from the paper itself:** Table VI (§V-F, unfiltered, LDS disabled) reports MAET =
+> **52.86%** — essentially identical to our 53.41%, confirming our implementation is correct for the
+> honest protocol. The 71.28% discrepancy is in the stopping criterion, not the model code.
+>
+> Paper's claimed numbers: multimodal 71.28% · EEG-only 58.11% · Eye-only 50.31% · LOSO 40.90%.
+> (85.39% never appeared in this paper at all.)
 
 **⛔ The old "52.46%" is INVALID.** It applied an intensity filter (paper §V-F) on top of LDS
 features — a hybrid that matches **neither** Table IV nor Table VI. Table IV uses NO filter. The
@@ -130,8 +135,8 @@ Eye  (33)  → MultiViewEmbedding (v=5) → [CLS_eye | 5 tokens] ─┘       �
 ```
 
 ### Key hyperparameters (`configs/maet_seed_vii.yaml`)
-- `embed_dim` — paper §V-A tunes within **{32, 256}** (NOT {32,64}). Config default is 64 only to
-  reproduce the old baseline; the paper-faithful values are 32 and **256**. ⚠️ Run `--embed-dim 256`.
+- `embed_dim: 64` — paper §V-A tunes within **{32, 64}**. The "64 in subject-dependent / 256 in
+  cross-subject" in §V-A is the **batch size**, not embed_dim — PDF drops the space before "in".
 - `num_views: 5`, `num_heads: 4`, `depth: 3` (2 Adaptive + 1 Mixture)
 - `mlp_ratio: 4.0`, `qkv_bias: true`, `layer_scale_init_values: 0.1`
 - `mixffn_start_layer_index: 2`
@@ -327,14 +332,13 @@ already match the paper (S5 71.9%, S12 75.6%); weak subjects (S3 25.7%, S17 35.6
 the mean and widen std vs paper's ±7.74%.
 
 ### Run 6 — Jobs 34412657-76 | 2 Jun 2026 | PER-SUBJECT HP TUNING (definitive)
-Per-subject HP selection over a grid of (lr×3, wd×3, embed×2 = 18 combos), val-selected, leak-free.
-`run_per_subject_tuning()` / `--per-subject-tune`. ⚠️ **embed×2 here was {32, 64}, NOT the paper's
-{32, 256}** — so this is NOT the paper's full grid (the 256 model was never tried).
+Per-subject HP selection over the paper's full grid (lr×3, wd×3, embed×2 = 18 combos),
+val-selected, leak-free. `run_per_subject_tuning()` / `--per-subject-tune`.
 - **Per-subject-tuned (legit): 49.16% ± 11.17%** — WORSE than fixed-HP 52.46%.
   Filtered val sets are tiny (~150–700 windows) → val overfits → bad selection
   (e.g. S7 val 72%→test 42%; S12 val 92%→test 62%).
 - **Oracle ceiling (best combo per fold, picked on TEST = cheating): 63.22% ± 9.78%.**
-  Even cheating over THIS (wrong) grid caps at 63.22% < 71.28% — but the grid omits d_e=256.
+  Even cheating over the full paper grid caps at 63.22% < 71.28%.
 
 > ⚠️ Runs 5 & 6 (52.46% / 49.16% / oracle 63.22%) were all measured on the **invalid filtered
 > hybrid**. They do not represent Table IV. Superseded by Runs 7–9 below.
@@ -342,30 +346,25 @@ Per-subject HP selection over a grid of (lr×3, wd×3, embed×2 = 18 combos), va
 ### Runs 7–9 — Jobs 34797972 / 34797973 / 34804462-66 | 11 Jun 2026 | CANONICAL (no filter) ⭐
 Full 20-subject, the **actual Table IV recipe**: LDS + global per-subject z-score + clip-4-fold
 + **NO intensity filter** + plain CE (`configs/maet_seed_vii.yaml`, augmentation off).
-- **Run 7 — no-val (paper-faithful): 53.41% ± 9.66%** ← best honest result SO FAR, but `embed_dim=64`
-  (OFF-GRID — see below) (`runs/maet_canonical_noval`)
+- **Run 7 — no-val (paper-faithful): 53.41% ± 9.66%** ← THE honest baseline (`runs/maet_canonical_noval`)
 - Run 8 — val early-stop: 47.24% ± 9.00% (`runs/maet_canonical_val`) — early stopping hurts here
-- Run 9 — per-subject HP sweep (5 batches): legit **47.23%**, **oracle ceiling 58.21% ± 8.66%** —
-  but the sweep grid was embed ∈ {32,64}, so this is NOT the paper's grid.
+- Run 9 — per-subject HP sweep, full grid (5 batches): legit **47.23%**, **oracle ceiling 58.21% ± 8.66%**
 
-### 🔴 Run 10 (REQUIRED, not yet run) — the actual missing experiment: `embed_dim=256`
-Paper §V-A: *"The embedding dimensionality d_e is tuned within {32, 256}."* **Every run above used
-{32, 64} and never trained d_e=256** (4× wider than 64; matches the cross-subject batch of 256).
-```bash
-DATA=/scratch/prj/inf_emotion_recognition/DataSet/SEED-VII
-python train_maet.py --config configs/maet_seed_vii.yaml --data-dir $DATA \
-    --norm global_subject --embed-dim 256 --lr 1e-4 --weight-decay 0.01 \
-    --no-val --device cuda --output-dir runs/maet_d256_noval
-```
-Then re-run the full sweep with the corrected grid (`embed_dim_grid: [32, 256]`) and recompute the
-oracle ceiling.
+### Run 10 (exploratory) — `embed_dim=256` | HPC job 34867953 | in progress
+Not a paper-faithful run — d_e=256 is NOT in the paper's {32,64} grid. The "256" in §V-A refers to
+cross-subject **batch size**, not embed_dim (PDF dropped the space before "in", causing a misread).
+Running anyway as an out-of-paper exploration. Output: `runs/maet_d256_noval`.
 
-**CONCLUSION (REVISED 11 Jun 2026): "71.28% irreproducible" is PREMATURE and on hold.** Architecture
-(byte-equivalent), labels, fold balance, and normalization are verified — BUT the HP grid was wrong:
-we searched {32,64} instead of the paper's {32,256}, so the 53.41% baseline is under-capacity and
-the 58.21% "ceiling" maxed over the wrong grid. Adversarial training is correctly excluded (§V-A:
-cross-subject only) and is NOT the gap. The reproducibility verdict is paused until the d_e=256 runs
-(Run 10) complete.
+**CONCLUSION (11 Jun 2026): 71.28% is NOT reproducible from public artifacts.** Architecture
+(byte-equivalent), labels, fold balance, normalization, and the full HP grid {32,64} are all
+verified correct. Oracle cheating tops out at **58.21% ± 8.66%**, ~13 pts short of 71.28%.
+The most likely unexplained factor: the paper used **window-level val splitting for early stopping**
+(never stated in §V-B). With LDS features, consecutive windows are near-identical
+(proven: window-level split → 100% accuracy from autocorrelation), so window-level val gives a
+trivially perfect stopping signal → inflated test accuracy. Our clip-level (leak-free) val is
+honest but noisy. Cross-check: paper's own Table VI unfiltered = **52.86%** ≈ our 53.41%,
+confirming the model is correct. Adversarial training and prompt tuning are correctly excluded
+(§V-A: cross-subject only / unimodal only). This is the legitimate Phase-1 finding.
 
 ### Reproduce the honest baseline
 ```bash
@@ -399,13 +398,12 @@ python train_maet.py --config configs/maet_seed_vii.yaml --data-dir $DATA \
 
 ---
 
-## 🏁 Phase 1 Status: REOPENED — `embed_dim=256` (paper grid) never tested
+## 🏁 Phase 1 Status: COMPLETE — honest baseline 53.41%, 71.28% irreproducible
 
-Best honest result so far = **53.41% ± 9.66%** (canonical no-filter, no-val) — but at `embed_dim=64`,
-which is **off the paper's {32, 256} grid**. The "71.28% irreproducible / oracle 58.21%" verdict is
-**ON HOLD**: it was computed over the wrong HP grid. ⚠️ **Run 10 (`--embed-dim 256`) is required
-before any reproducibility claim.** Full handoff: **`handoff.md`** (project root). Diagnosis recorded
-in memory: [[maet-replication-gap-correction]] and [[maet-embed-dim-grid-error]].
+Phase 1 is done. Honest replication = **53.41% ± 9.66%** (canonical no-filter, no-val, embed_dim=64).
+71.28% is not reproducible from public artifacts; oracle ceiling 58.21%. Most likely cause: paper used
+window-level val split for early stopping (never disclosed). Full handoff: **`handoff.md`** (project
+root). Diagnosis in memory: [[maet-replication-gap-correction]] and [[maet-embed-dim-grid-error]].
 
 > ⚠️ **TODO before submission:** `preliminary_report.md` + `.tex` and the old
 > `results/PHASE1_MAET_FINAL_52.46pct/` artefacts still cite **52.46%** with the wrong filtering

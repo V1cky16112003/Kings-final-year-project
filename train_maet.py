@@ -587,7 +587,7 @@ def run_tuning(subjects, config, device, output_dir, val_frac, seed):
     tune_cfg = config.get("tuning", {})
     lr_grid = tune_cfg.get("lr_grid", [3e-5, 1e-4, 3e-4])
     wd_grid = tune_cfg.get("wd_grid", [1e-4, 1e-2, 1e-1])
-    dim_grid = tune_cfg.get("embed_dim_grid", [32, 256])  # paper §V-A: {32, 256}, not {32, 64}
+    dim_grid = tune_cfg.get("embed_dim_grid", [32, 64])  # paper §V-A: d_e tuned within {32, 64}
     combos = [(lr, wd, dim) for dim in dim_grid for lr in lr_grid for wd in wd_grid]
 
     logger.info(f"\n{'='*64}")
@@ -687,7 +687,7 @@ def run_per_subject_tuning(subjects, config, device, output_dir, val_frac=0.2,
     tune_cfg = config.get("tuning", {})
     lr_grid = tune_cfg.get("lr_grid", [3e-5, 1e-4, 3e-4])
     wd_grid = tune_cfg.get("wd_grid", [1e-4, 1e-2, 1e-1])
-    dim_grid = tune_cfg.get("embed_dim_grid", [32, 256])  # paper §V-A: {32, 256}, not {32, 64}
+    dim_grid = tune_cfg.get("embed_dim_grid", [32, 64])  # paper §V-A: d_e tuned within {32, 64}
     combos = [(lr, wd, dim) for dim in dim_grid for lr in lr_grid for wd in wd_grid]
 
     logger.info(f"\n{'='*64}")
