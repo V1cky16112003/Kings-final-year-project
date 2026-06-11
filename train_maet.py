@@ -67,7 +67,8 @@ def clip_to_fold(video_idx_1based: int) -> int:
 
 # ── Data Loading ──────────────────────────────────────────────────────────────
 
-def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
+def load_seed_vii_for_maet(data_dir: str, intensity_thresh=None,
+                           keep_neutral=True) -> List[Dict]:
     """
     Load SEED-VII pre-extracted features. Returns RAW (un-normalised) features;
     z-scoring happens per fold on training windows only (no leakage).
@@ -93,6 +94,7 @@ def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
     eeg_dir = os.path.join(data_dir, "EEG_features")
     eye_dir = os.path.join(data_dir, "EYE_features")
     save_dir = os.path.join(data_dir, "save_info")
+    cont_dir = os.path.join(data_dir, "continuous_labels")
 
     if not os.path.isdir(eeg_dir):
         logger.error(f"EEG_features not found at {eeg_dir}")
@@ -141,6 +143,17 @@ def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
 
         labels_per_video = _parse_labels(sid)
 
+        # Continuous intensity labels (paper §V-F): per-clip 0..100% per window.
+        # Used to keep only "high-induced" windows (> intensity_thresh).
+        cont_mat = None
+        if intensity_thresh is not None:
+            cont_path = os.path.join(cont_dir, mat_file)
+            if os.path.exists(cont_path):
+                try:
+                    cont_mat = loadmat(cont_path, squeeze_me=True)
+                except Exception:
+                    logger.warning(f"Could not load continuous_labels for {sid}")
+
         eye_path = os.path.join(eye_dir, mat_file)
         eye_mat = None
         if os.path.exists(eye_path):
@@ -161,7 +174,7 @@ def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
                 continue
 
             T = arr.shape[0]
-            all_eeg.append(arr.reshape(T, -1))  # (T, 5*62) = (T, 310)
+            eeg_clip = arr.reshape(T, -1)  # (T, 5*62) = (T, 310)
 
             if eye_mat is not None and str(video_idx) in eye_mat:
                 earr = np.array(eye_mat[str(video_idx)], dtype=np.float32)
@@ -172,13 +185,35 @@ def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
                 elif earr.shape[0] < T:
                     pad = np.zeros((T - earr.shape[0], earr.shape[1]), dtype=np.float32)
                     earr = np.concatenate([earr, pad], axis=0)
-                all_eye.append(earr)
+                eye_clip = earr
             else:
-                all_eye.append(np.zeros((T, 33), dtype=np.float32))
+                eye_clip = np.zeros((T, 33), dtype=np.float32)
 
-            all_labels.extend([labels_per_video.get(video_idx, 6)] * T)
-            all_folds.extend([clip_to_fold(video_idx)] * T)
-            all_videos.extend([video_idx] * T)
+            vid_label = labels_per_video.get(video_idx, 6)
+
+            # Per-window intensity mask: keep windows where the continuous label
+            # exceeds the threshold (high emotional evocation). Neutral clips have
+            # no meaningful induction, so optionally keep all their windows.
+            keep = np.ones(T, dtype=bool)
+            if intensity_thresh is not None and cont_mat is not None and str(video_idx) in cont_mat:
+                cont = np.atleast_1d(np.array(cont_mat[str(video_idx)], dtype=np.float32))
+                if cont.shape[0] >= T:
+                    cont = cont[:T]
+                else:
+                    cont = np.concatenate([cont, np.zeros(T - cont.shape[0], dtype=np.float32)])
+                if keep_neutral and vid_label == 6:
+                    keep = np.ones(T, dtype=bool)
+                else:
+                    keep = cont > intensity_thresh
+            if keep.sum() == 0:
+                continue  # nothing survives the filter for this clip
+
+            all_eeg.append(eeg_clip[keep])
+            all_eye.append(eye_clip[keep])
+            n_keep = int(keep.sum())
+            all_labels.extend([vid_label] * n_keep)
+            all_folds.extend([clip_to_fold(video_idx)] * n_keep)
+            all_videos.extend([video_idx] * n_keep)
 
         if not all_eeg:
             continue
@@ -392,7 +427,8 @@ def train_one_fold(
         _os.unlink(ckpt.name)
 
     acc, preds, lbls = evaluate_loader(model, test_loader, device, use_amp)
-    return {"accuracy": acc, "preds": preds, "labels": lbls}
+    return {"accuracy": acc, "preds": preds, "labels": lbls,
+            "best_val_acc": (best_val_acc if has_val else None)}
 
 
 def fit_apply_zscore(train_eeg, train_eye, eval_eeg, eval_eye):
@@ -409,18 +445,28 @@ def fit_apply_zscore(train_eeg, train_eye, eval_eeg, eval_eye):
 
 # ── Evaluation (4-fold test) ────────────────────────────────────────────────
 
-def run_evaluation(subjects, config, device, output_dir, val_frac=0.2, seed=42):
+def run_evaluation(subjects, config, device, output_dir, val_frac=0.2, seed=42,
+                   norm_mode="global_subject", use_val=True):
     """Standard subject-dependent 4-fold CV with val-based early stopping.
 
     For each (subject, fold):
       - Split into 3 train folds + 1 test fold
       - Carve a clip-level validation split from the train folds (val_frac of clips)
-      - Z-score: fit on inner-train only, apply to inner-train, val, and test
+      - Z-score normalisation, scope set by `norm_mode`:
+          * "global_subject" (PAPER, §V-D / Fig.5): fit mean/std once over ALL of a
+            subject's windows; apply the same transform to every fold. This is the
+            standard transductive normalisation used throughout the SEED series and
+            is what produces the paper's reported numbers.
+          * "per_fold": fit on inner-train windows only, apply to val/test. Stricter,
+            but introduces an inter-fold distribution shift that depresses accuracy.
       - Train with early stopping on val accuracy
       - Report accuracy of the best-val checkpoint on the test fold
     """
     os.makedirs(output_dir, exist_ok=True)
     all_subject_accs, per_subject = [], {}
+    all_preds_global: List[int] = []   # aggregated across all subjects/folds
+    all_labels_global: List[int] = []
+    logger.info(f"Normalisation mode: {norm_mode}")
 
     for subj in subjects:
         sid = subj["subject_id"]
@@ -428,7 +474,16 @@ def run_evaluation(subjects, config, device, output_dir, val_frac=0.2, seed=42):
         folds, videos = subj["fold_ids"], subj["video_ids"]
         logger.info(f"\n{'='*64}\nSubject {sid}\n{'='*64}")
 
+        # PAPER normalisation: z-score per subject over ALL windows, once.
+        if norm_mode == "global_subject":
+            g_eeg_mean, g_eeg_std = zscore_fit(eeg)
+            g_eye_mean, g_eye_std = zscore_fit(eye)
+            eeg = (eeg - g_eeg_mean) / g_eeg_std
+            eye = (eye - g_eye_mean) / g_eye_std
+
         fold_accs = []
+        subj_preds: List[int] = []
+        subj_labels: List[int] = []
         for fold_idx in range(NUM_FOLDS):
             test_mask  = folds == fold_idx
             train_mask = ~test_mask
@@ -436,20 +491,31 @@ def run_evaluation(subjects, config, device, output_dir, val_frac=0.2, seed=42):
                 logger.warning(f"  Fold {fold_idx}: empty split, skipping")
                 continue
 
-            # Carve clip-level val split from the 3 training folds
-            val_within = clip_level_val_split(
-                videos[train_mask], labels[train_mask], val_frac, seed + fold_idx
-            )
-            inner_train = train_mask.copy()
-            inner_train[np.where(train_mask)[0][val_within]] = False
-            val_mask_global = np.zeros(len(folds), dtype=bool)
-            val_mask_global[np.where(train_mask)[0][val_within]] = True
+            # Carve clip-level val split from the 3 training folds (unless --no-val,
+            # which trains on ALL train clips and reports the final model — the
+            # protocol the paper describes, with no validation hold-out).
+            if use_val:
+                val_within = clip_level_val_split(
+                    videos[train_mask], labels[train_mask], val_frac, seed + fold_idx
+                )
+                inner_train = train_mask.copy()
+                inner_train[np.where(train_mask)[0][val_within]] = False
+                val_mask_global = np.zeros(len(folds), dtype=bool)
+                val_mask_global[np.where(train_mask)[0][val_within]] = True
+            else:
+                inner_train = train_mask.copy()
+                val_mask_global = np.zeros(len(folds), dtype=bool)
 
-            # Z-score: fit on inner-train only
-            eeg_mean, eeg_std = zscore_fit(eeg[inner_train])
-            eye_mean, eye_std = zscore_fit(eye[inner_train])
-            def zs_eeg(x): return (x - eeg_mean) / eeg_std
-            def zs_eye(x): return (x - eye_mean) / eye_std
+            # Z-score. In global_subject mode the arrays are already normalised
+            # (once, per subject) above, so the per-fold transform is the identity.
+            if norm_mode == "global_subject":
+                def zs_eeg(x): return x
+                def zs_eye(x): return x
+            else:
+                eeg_mean, eeg_std = zscore_fit(eeg[inner_train])
+                eye_mean, eye_std = zscore_fit(eye[inner_train])
+                def zs_eeg(x): return (x - eeg_mean) / eeg_std
+                def zs_eye(x): return (x - eye_mean) / eye_std
 
             logger.info(
                 f"\n  Fold {fold_idx+1}/{NUM_FOLDS} — "
@@ -458,22 +524,31 @@ def run_evaluation(subjects, config, device, output_dir, val_frac=0.2, seed=42):
                 f"test={int(test_mask.sum())} windows"
             )
             model = build_maet(config)
+            val_kwargs = {}
+            if use_val:
+                val_kwargs = dict(
+                    val_eeg=zs_eeg(eeg[val_mask_global]),
+                    val_eye=zs_eye(eye[val_mask_global]),
+                    val_labels=labels[val_mask_global],
+                )
             result = train_one_fold(
                 model,
                 zs_eeg(eeg[inner_train]), zs_eye(eye[inner_train]), labels[inner_train],
                 zs_eeg(eeg[test_mask]),   zs_eye(eye[test_mask]),   labels[test_mask],
                 config, device,
-                val_eeg=zs_eeg(eeg[val_mask_global]),
-                val_eye=zs_eye(eye[val_mask_global]),
-                val_labels=labels[val_mask_global],
+                **val_kwargs,
             )
             fold_accs.append(result["accuracy"])
+            subj_preds.extend(result["preds"])
+            subj_labels.extend(result["labels"])
             logger.info(f"  Fold {fold_idx+1} accuracy: {result['accuracy']:.4f}")
 
         if fold_accs:
             subj_acc = float(np.mean(fold_accs))
             all_subject_accs.append(subj_acc)
             per_subject[sid] = subj_acc
+            all_preds_global.extend(subj_preds)
+            all_labels_global.extend(subj_labels)
             logger.info(f"\n  Subject {sid} — 4-fold mean accuracy: {subj_acc:.4f}")
 
     if all_subject_accs:
@@ -492,6 +567,13 @@ def run_evaluation(subjects, config, device, output_dir, val_frac=0.2, seed=42):
                 "target_accuracy": 0.7128,
                 "config": config,
             }, f, indent=2)
+        with open(os.path.join(output_dir, "predictions.json"), "w") as f:
+            json.dump({
+                "y_true": all_labels_global,
+                "y_pred": all_preds_global,
+                "emotion_labels": ["happy", "sad", "fear", "disgust", "surprise", "anger", "neutral"],
+                "num_subjects": len(all_subject_accs),
+            }, f)
 
 
 # ── Hyperparameter tuning (validation split, never touches test) ─────────────
@@ -505,7 +587,7 @@ def run_tuning(subjects, config, device, output_dir, val_frac, seed):
     tune_cfg = config.get("tuning", {})
     lr_grid = tune_cfg.get("lr_grid", [3e-5, 1e-4, 3e-4])
     wd_grid = tune_cfg.get("wd_grid", [1e-4, 1e-2, 1e-1])
-    dim_grid = tune_cfg.get("embed_dim_grid", [32, 64])
+    dim_grid = tune_cfg.get("embed_dim_grid", [32, 256])  # paper §V-A: {32, 256}, not {32, 64}
     combos = [(lr, wd, dim) for dim in dim_grid for lr in lr_grid for wd in wd_grid]
 
     logger.info(f"\n{'='*64}")
@@ -586,6 +668,128 @@ def run_tuning(subjects, config, device, output_dir, val_frac, seed):
         }, f, indent=2)
 
 
+def run_per_subject_tuning(subjects, config, device, output_dir, val_frac=0.2,
+                           seed=42, norm_mode="global_subject"):
+    """Per-subject HP selection (subject-dependent, leak-free).
+
+    For EACH subject and EACH of its 4 folds we carve a clip-level validation
+    split from the 3 training folds, train every HP combo on inner-train, and
+    record both its best VAL accuracy (for selection) and its TEST accuracy
+    (for reporting). The HP combo is then chosen per subject as the one with the
+    highest mean validation accuracy across the subject's 4 folds, and that
+    combo's mean TEST accuracy is reported. The test fold never influences
+    selection, so this is a fair subject-dependent protocol.
+
+    Writes per_subject_tuning.json and prints the aggregate mean ± std so a set
+    of parallel jobs (each a subset of subjects) can be merged afterwards.
+    """
+    os.makedirs(output_dir, exist_ok=True)
+    tune_cfg = config.get("tuning", {})
+    lr_grid = tune_cfg.get("lr_grid", [3e-5, 1e-4, 3e-4])
+    wd_grid = tune_cfg.get("wd_grid", [1e-4, 1e-2, 1e-1])
+    dim_grid = tune_cfg.get("embed_dim_grid", [32, 256])  # paper §V-A: {32, 256}, not {32, 64}
+    combos = [(lr, wd, dim) for dim in dim_grid for lr in lr_grid for wd in wd_grid]
+
+    logger.info(f"\n{'='*64}")
+    logger.info(f"PER-SUBJECT TUNING — {len(combos)} combos/subject, norm={norm_mode}, "
+                f"subjects={[s['subject_id'] for s in subjects]}")
+    logger.info(f"  grid: lr={lr_grid} wd={wd_grid} embed_dim={dim_grid}")
+    logger.info(f"{'='*64}")
+
+    results = {}
+    subject_accs = []
+    for subj in subjects:
+        sid = subj["subject_id"]
+        eeg, eye, labels = subj["eeg"], subj["eye"], subj["labels"]
+        folds, videos = subj["fold_ids"], subj["video_ids"]
+
+        if norm_mode == "global_subject":
+            g_eeg_mean, g_eeg_std = zscore_fit(eeg)
+            g_eye_mean, g_eye_std = zscore_fit(eye)
+            eeg = (eeg - g_eeg_mean) / g_eeg_std
+            eye = (eye - g_eye_mean) / g_eye_std
+
+        # combo -> per-fold val and test accuracies
+        combo_val = {c: [] for c in combos}
+        combo_test = {c: [] for c in combos}
+
+        for fold_idx in range(NUM_FOLDS):
+            test_mask = folds == fold_idx
+            train_mask = ~test_mask
+            if test_mask.sum() == 0 or train_mask.sum() == 0:
+                continue
+            val_within = clip_level_val_split(
+                videos[train_mask], labels[train_mask], val_frac, seed + fold_idx
+            )
+            inner_train = train_mask.copy()
+            inner_train[np.where(train_mask)[0][val_within]] = False
+            val_mask = np.zeros(len(folds), dtype=bool)
+            val_mask[np.where(train_mask)[0][val_within]] = True
+
+            if norm_mode == "global_subject":
+                def zs_eeg(x): return x
+                def zs_eye(x): return x
+            else:
+                eeg_mean, eeg_std = zscore_fit(eeg[inner_train])
+                eye_mean, eye_std = zscore_fit(eye[inner_train])
+                def zs_eeg(x): return (x - eeg_mean) / eeg_std
+                def zs_eye(x): return (x - eye_mean) / eye_std
+
+            for (lr, wd, dim) in combos:
+                cfg = json.loads(json.dumps(config))
+                cfg["training"]["learning_rate"] = lr
+                cfg["training"]["weight_decay"] = wd
+                cfg["model"]["embed_dim"] = dim
+                model = build_maet(cfg)
+                res = train_one_fold(
+                    model,
+                    zs_eeg(eeg[inner_train]), zs_eye(eye[inner_train]), labels[inner_train],
+                    zs_eeg(eeg[test_mask]),   zs_eye(eye[test_mask]),   labels[test_mask],
+                    cfg, device,
+                    val_eeg=zs_eeg(eeg[val_mask]),
+                    val_eye=zs_eye(eye[val_mask]),
+                    val_labels=labels[val_mask],
+                )
+                combo_val[(lr, wd, dim)].append(res["best_val_acc"])
+                combo_test[(lr, wd, dim)].append(res["accuracy"])
+
+        # Select the combo with the best MEAN VAL accuracy for this subject.
+        ranked = sorted(
+            ((float(np.mean(v)), k) for k, v in combo_val.items() if v),
+            key=lambda x: x[0], reverse=True,
+        )
+        best_val, best_combo = ranked[0]
+        subj_test = float(np.mean(combo_test[best_combo]))
+        subject_accs.append(subj_test)
+        # Oracle (leaky, diagnostic only): best achievable test if HP picked on test.
+        oracle = float(np.mean([max(combo_test[c][f] for c in combos)
+                                for f in range(len(combo_test[best_combo]))]))
+        results[sid] = {
+            "best_lr": best_combo[0], "best_wd": best_combo[1], "best_embed_dim": best_combo[2],
+            "val_acc": best_val, "test_acc": subj_test, "oracle_test_acc": oracle,
+            "per_fold_test": combo_test[best_combo],
+        }
+        logger.info(
+            f"  Subject {sid}: best lr={best_combo[0]} wd={best_combo[1]} "
+            f"embed={best_combo[2]} | val={best_val*100:.2f}% test={subj_test*100:.2f}% "
+            f"(oracle={oracle*100:.2f}%)"
+        )
+
+    mean_acc = float(np.mean(subject_accs)) if subject_accs else 0.0
+    std_acc = float(np.std(subject_accs)) if subject_accs else 0.0
+    logger.info(f"\n{'='*64}")
+    logger.info(f"PER-SUBJECT-TUNED: {mean_acc*100:.2f}% ± {std_acc*100:.2f}%  "
+                f"(n={len(subject_accs)} subjects)")
+    logger.info(f"Target (paper Table IV, multimodal): 71.28%")
+    logger.info(f"{'='*64}")
+    with open(os.path.join(output_dir, "per_subject_tuning.json"), "w") as f:
+        json.dump({
+            "per_subject": results,
+            "mean_accuracy": mean_acc, "std_accuracy": std_acc,
+            "norm_mode": norm_mode, "val_frac": val_frac,
+        }, f, indent=2)
+
+
 # ── Main ──────────────────────────────────────────────────────────────────────
 
 def select_subjects(subjects, subject_arg):
@@ -619,8 +823,33 @@ def main():
                         help="Run only these subject IDs (comma-separated, e.g. '1' or '1,2,3')")
     parser.add_argument("--tune", action="store_true",
                         help="Grid-search HPs on a validation split (does NOT evaluate the test fold)")
+    parser.add_argument("--per-subject-tune", action="store_true",
+                        help="Select the best HP combo PER SUBJECT on the val split, then report "
+                             "that combo's test accuracy. Leak-free subject-dependent protocol.")
     parser.add_argument("--val-frac", type=float, default=0.25,
                         help="Fraction of training CLIPS held out for validation during --tune")
+    parser.add_argument("--norm", type=str, default="global_subject",
+                        choices=["global_subject", "per_fold"],
+                        help="Z-score scope. 'global_subject' (paper §V-D/Fig.5) fits "
+                             "mean/std over all of a subject's windows; 'per_fold' fits "
+                             "on inner-train only (stricter, lower accuracy).")
+    parser.add_argument("--split", type=str, default="clip",
+                        choices=["clip", "window"],
+                        help="Fold granularity. 'clip' (paper §III-C/Fig.1) holds out whole "
+                             "videos — honest generalisation. 'window' assigns folds randomly "
+                             "per window (stratified): windows of the SAME video land in both "
+                             "train and test, leaking within-clip correlation. DIAGNOSTIC ONLY.")
+    parser.add_argument("--no-val", action="store_true",
+                        help="Disable the inner validation split / early stopping. Train on all "
+                             "train-fold clips for the full epoch budget and report the final "
+                             "model (the protocol the paper describes).")
+    parser.add_argument("--intensity-filter", type=float, default=None,
+                        help="Keep only windows whose continuous emotion label exceeds this "
+                             "percentage (paper §V-F high-induction filtering; threshold=50). "
+                             "Omit to use all windows.")
+    parser.add_argument("--filter-neutral", action="store_true",
+                        help="Also apply the intensity filter to neutral clips (default keeps "
+                             "all neutral windows since neutral has no meaningful induction).")
     args = parser.parse_args()
 
     with open(args.config) as f:
@@ -658,12 +887,21 @@ def main():
     logger.info("Clip-level folds mixing all 4 sessions (paper §III-C / §V-B)")
     logger.info("=" * 64)
     logger.info(f"Device: {device} | mode={'TUNE' if args.tune else 'EVAL'} | "
+                f"norm={args.norm} | "
                 f"lr={config['training']['learning_rate']} "
                 f"wd={config['training']['weight_decay']} "
                 f"embed_dim={config['model']['embed_dim']} "
                 f"epochs={config['training']['epochs']}")
 
-    subjects = load_seed_vii_for_maet(config["dataset"]["data_dir"])
+    if args.intensity_filter is not None:
+        logger.info(f"Intensity filtering ON: keep windows with continuous label > "
+                    f"{args.intensity_filter}% "
+                    f"({'incl. neutral' if args.filter_neutral else 'neutral kept whole'})")
+    subjects = load_seed_vii_for_maet(
+        config["dataset"]["data_dir"],
+        intensity_thresh=args.intensity_filter,
+        keep_neutral=not args.filter_neutral,
+    )
     if not subjects:
         logger.error("No subjects loaded!")
         sys.exit(1)
@@ -671,11 +909,33 @@ def main():
     logger.info(f"Running on {len(subjects)} subject(s): "
                 f"{[s['subject_id'] for s in subjects]}")
 
-    if args.tune:
+    # DIAGNOSTIC: window-level split. Reassign fold_ids randomly per window
+    # (stratified by emotion) and make every window its own "clip" so the inner
+    # val split is also window-level. This deliberately leaks within-clip
+    # correlation — used to test whether the paper's headline number depends on
+    # window-level (rather than clip-level) cross-validation.
+    if args.split == "window":
+        rng = np.random.RandomState(args.seed)
+        for s in subjects:
+            n = len(s["labels"])
+            new_folds = np.empty(n, dtype=np.int64)
+            for emo in np.unique(s["labels"]):
+                idx = np.where(s["labels"] == emo)[0]
+                rng.shuffle(idx)
+                new_folds[idx] = np.arange(len(idx)) % NUM_FOLDS
+            s["fold_ids"] = new_folds
+            s["video_ids"] = np.arange(n, dtype=np.int64)  # window-level val split
+        logger.warning("SPLIT=window — within-clip leakage ENABLED (diagnostic only).")
+
+    if args.per_subject_tune:
+        run_per_subject_tuning(subjects, config, device, args.output_dir,
+                               val_frac=args.val_frac, seed=args.seed, norm_mode=args.norm)
+    elif args.tune:
         run_tuning(subjects, config, device, args.output_dir, args.val_frac, args.seed)
     else:
         val_frac = config.get("training", {}).get("val_frac", args.val_frac)
-        run_evaluation(subjects, config, device, args.output_dir, val_frac=val_frac, seed=args.seed)
+        run_evaluation(subjects, config, device, args.output_dir, val_frac=val_frac,
+                       seed=args.seed, norm_mode=args.norm, use_val=not args.no_val)
 
 
 if __name__ == "__main__":

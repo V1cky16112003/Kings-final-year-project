@@ -17,20 +17,29 @@
 
 ## 🎯 Project Goal
 
-**Phase 1 (Current):** Exactly replicate the **MAET (Multimodal Adaptive Emotion Transformer)** from the SEED-VII paper (Jiang et al., IEEE TAFFC 2025).
+**Phase 1 — REOPENED (11 Jun 2026):** Faithfully replicate **MAET** from the SEED-VII paper
+(Jiang et al., IEEE TAFFC 2025). Best honest result *so far* is **53.41% ± 9.66%** — BUT this was
+measured with `embed_dim=64`, which is **OFF the paper's HP grid**.
 
-**Target: 71.28%** (paper Table IV, multimodal EEG+Eye, subject-dependent 4-fold CV)
+> 🔴 **CRITICAL FINDING (11 Jun 2026): the "irreproducible" conclusion is PREMATURE.** Re-reading
+> §V-A with a microscope: *"The embedding dimensionality d_e is tuned within **{32, 256}**"* — NOT
+> {32, 64}. Every Phase-1 run (baseline 53.41%, full sweep, oracle 58.21%) used a grid of {32, 64}
+> and **never trained the 256-wide model the paper reports** (4× wider; cross-subject batch is also
+> 256). So the 53.41% baseline is under-capacity and the "oracle ceiling 58.21%" is NOT a true
+> ceiling — it maxed over the wrong grid. **`embed_dim=256` is untested.** Reproducibility cannot be
+> ruled out until the 256 run is done. (85.39% never appeared in the paper at all.)
+>
+> Paper's claimed numbers (for reference): multimodal 71.28% · EEG-only 58.11% · Eye-only 50.31%
+> · cross-subject LOSO 40.90%.
 
-> ⚠️ **85.39% does NOT appear in the published paper.** It is not a valid target. All paper accuracies:
-> - Multimodal EEG+Eye, subject-dependent → **71.28%** ← this is the target
-> - EEG-only, subject-dependent → 58.11%
-> - Eye-only, subject-dependent → 50.31%
-> - Cross-subject LOSO → 40.90%
+**⛔ The old "52.46%" is INVALID.** It applied an intensity filter (paper §V-F) on top of LDS
+features — a hybrid that matches **neither** Table IV nor Table VI. Table IV uses NO filter. The
+correct honest baseline is **53.41%** (no filter, no val split). See [[maet-replication-gap-correction]].
 
-**Phase 2 (Future):** Improve MAET with **DAMS-GCT** (Dynamic Adaptive Multi-Scale Graph Convolutional Transformer):
-- GCN spatial encoder for EEG electrode relationships
-- Uncertainty quantification via Monte Carlo Dropout
-- Cross-modal attention fusion with modality dropout
+**Phase 2 (Current focus) — beat the 53.41% honest baseline** with a **GCN spatial encoder over the
+62 EEG channels** (MAET flattens the 310-d DE vector and ignores electrode topology — the single
+biggest unused signal; cf. RGNN/DGCNN/GCNCA in the paper). Reuse `graph_encoder.py` +
+`fusion.py`. Keep the `forward(eeg=(B,310), eye=(B,33)) → {logits, probs}` interface.
 
 ---
 
@@ -121,7 +130,8 @@ Eye  (33)  → MultiViewEmbedding (v=5) → [CLS_eye | 5 tokens] ─┘       �
 ```
 
 ### Key hyperparameters (`configs/maet_seed_vii.yaml`)
-- `embed_dim: 64` — tuned in {32, 64}
+- `embed_dim` — paper §V-A tunes within **{32, 256}** (NOT {32,64}). Config default is 64 only to
+  reproduce the old baseline; the paper-faithful values are 32 and **256**. ⚠️ Run `--embed-dim 256`.
 - `num_views: 5`, `num_heads: 4`, `depth: 3` (2 Adaptive + 1 Mixture)
 - `mlp_ratio: 4.0`, `qkv_bias: true`, `layer_scale_init_values: 0.1`
 - `mixffn_start_layer_index: 2`
@@ -150,17 +160,21 @@ def clip_to_fold(video_idx_1based):
     return trial_within_session // 5   # 0..3
 ```
 
-Result: each fold = 20 clips (5 from each of the 4 sessions). Verified correct.
+Result: each fold = 20 clips (5 from each of the 4 sessions). **Verified balanced** by
+`scripts/diagnose_fold_balance.py` (every fold has 3 of each non-neutral emotion + 2 neutral;
+both `//5` and `%4` mappings are equivalent). Folds are NOT the source of the gap.
 
 ### Training Loop per Fold
 ```
 3 train folds + 1 test fold
-    └── clip-level val split (val_frac=0.2) carved from train folds
-            └── z-score: fit on inner-train only → apply to inner-train, val, test
-            └── train with early stopping on VAL accuracy (patience=30)
-            └── save best-val checkpoint
-            └── evaluate best checkpoint on TEST fold (test never used for selection)
+    └── z-score (global per-subject, paper §V-B/Fig.5)
+    └── PAPER-FAITHFUL (use --no-val): train all 3 folds for fixed epochs, report final model
+        OR  with inner val split (val_frac): early-stop on VAL acc, eval best ckpt on TEST
+    └── evaluate on TEST fold (test never used for selection)
 ```
+> ⚠️ On the canonical **no-filter** protocol, `--no-val` (paper-faithful) **beats** val early
+> stopping: **53.41%** vs 47.24% full-cohort. Early stopping only helped on the old (invalid)
+> filtered hybrid, because the small filtered val set was a cleaner predictor. Use `--no-val`.
 
 ### Key functions
 - `clip_to_fold(v)` — maps clip 1..80 to fold 0..3
@@ -272,9 +286,98 @@ export PYTHONNOUSERSITE=1
 **Subject 1: 41.70%** (folds: 29.7%, 36.4%, 45.4%, 55.2%)  
 Train accuracy hit 100% by epoch 20 → extreme overfitting → final model useless
 
-### Run 3 — Pending (next run)
-**Protocol:** Correct folds + correct z-score + val-based early stopping + dropout=0.1  
-**Expected:** Significantly above 41.7% for subject 1. Target overall: **71.28%**
+### Run 3 — Jobs 34378078 / 34390424 | 2 Jun 2026 | HONEST CEILING DIAGNOSED
+**Protocol:** Correct folds + val early stopping. Per-fold z-score → **33.8%** (subj 1);
+global per-subject z-score → **38.8%**; global + no-val → **42.5%**.
+Conclusion: honest clip-level CV without intensity filtering caps ~38–42% for subject 1.
+
+### 🔬 Protocol Forensics — 2 Jun 2026 (THE key investigation)
+Verified our implementation is a **faithful, bug-free replication**: `maet.py`,
+`transformer_blocks.py`, `multi_view_embedding.py` are exact matches to the official
+`model.py`; labels match `emotion_label_and_stimuli_order.xlsx`; clip→fold matches Fig.1;
+loss/HP-grids/batch-size match §V-A. Then bracketed the protocol on subject 1:
+- **Clip-level split (honest, whole videos held out):** ~38–42%
+- **Window-level split (windows of same video in train+test, leakage):** **100.00%**
+  (LDS makes consecutive windows near-identical → trivially memorizable)
+- Zero cross-fold video reuse confirmed — our clip split is genuinely leak-free.
+
+**⛔ CORRECTION (11 Jun 2026): intensity filtering is NOT part of Table IV.** Re-reading the
+paper disproved the claim below. **§V-B** (which produces Tables III & IV, the 71.28% headline)
+says only: *"the input EEG and eye movement features are transformed by z score normalization"* —
+LDS DE features + per-subject z-score + clip-4-fold + **ALL windows** + plain CE, **no filter**.
+The 50%-intensity filtering is a SEPARATE experiment in **§V-F** (→ Table VI) that explicitly
+states *"LDS is not applied in this experiment."* So applying `--intensity-filter 50` on top of
+`de_LDS_*` is a hybrid the paper never ran. The old text below is WRONG and kept only for history:
+> ~~Missing piece found = intensity filtering (paper §V-F)... The paper's Table IV (71.28%) uses
+> this filtering.~~ — FALSE. Table IV uses no filter; filtering merely *inflated* the score by
+> cleaning the test set.
+
+### Run 4 — Jobs 34400233/34400234 | 2 Jun 2026 | INTENSITY FILTERING (subj 1)
+**Config:** `--intensity-filter 50 --norm global_subject --embed-dim 64` (lr 1e-4, wd 0.01)
+- Filtered + val early-stop: **61.03%** (folds 61.0/68.6/50.6/64.0) ← best
+- Filtered + no-val (final model): 52.14%
+With filtering the cleaner test set makes val a faithful predictor → **early stopping helps**.
+Jump from 38.8% → 61.03% on subject 1 (+22 pts) confirms filtering is the main lever.
+
+### Run 5 — Job 34400722 | 2 Jun 2026 | FULL 20-SUBJECT ⭐ BEST LEGIT RESULT
+**Config (paper-faithful for Table IV):** intensity-filter 50 + global per-subject z-score
++ clip-level 4-fold + val early-stopping + embed_dim 64 + lr 1e-4 + wd 0.01.
+**Result: 52.46% ± 11.58%** (`runs/maet_full_filtered/results.json`). Several subjects
+already match the paper (S5 71.9%, S12 75.6%); weak subjects (S3 25.7%, S17 35.6%) drag
+the mean and widen std vs paper's ±7.74%.
+
+### Run 6 — Jobs 34412657-76 | 2 Jun 2026 | PER-SUBJECT HP TUNING (definitive)
+Per-subject HP selection over a grid of (lr×3, wd×3, embed×2 = 18 combos), val-selected, leak-free.
+`run_per_subject_tuning()` / `--per-subject-tune`. ⚠️ **embed×2 here was {32, 64}, NOT the paper's
+{32, 256}** — so this is NOT the paper's full grid (the 256 model was never tried).
+- **Per-subject-tuned (legit): 49.16% ± 11.17%** — WORSE than fixed-HP 52.46%.
+  Filtered val sets are tiny (~150–700 windows) → val overfits → bad selection
+  (e.g. S7 val 72%→test 42%; S12 val 92%→test 62%).
+- **Oracle ceiling (best combo per fold, picked on TEST = cheating): 63.22% ± 9.78%.**
+  Even cheating over THIS (wrong) grid caps at 63.22% < 71.28% — but the grid omits d_e=256.
+
+> ⚠️ Runs 5 & 6 (52.46% / 49.16% / oracle 63.22%) were all measured on the **invalid filtered
+> hybrid**. They do not represent Table IV. Superseded by Runs 7–9 below.
+
+### Runs 7–9 — Jobs 34797972 / 34797973 / 34804462-66 | 11 Jun 2026 | CANONICAL (no filter) ⭐
+Full 20-subject, the **actual Table IV recipe**: LDS + global per-subject z-score + clip-4-fold
++ **NO intensity filter** + plain CE (`configs/maet_seed_vii.yaml`, augmentation off).
+- **Run 7 — no-val (paper-faithful): 53.41% ± 9.66%** ← best honest result SO FAR, but `embed_dim=64`
+  (OFF-GRID — see below) (`runs/maet_canonical_noval`)
+- Run 8 — val early-stop: 47.24% ± 9.00% (`runs/maet_canonical_val`) — early stopping hurts here
+- Run 9 — per-subject HP sweep (5 batches): legit **47.23%**, **oracle ceiling 58.21% ± 8.66%** —
+  but the sweep grid was embed ∈ {32,64}, so this is NOT the paper's grid.
+
+### 🔴 Run 10 (REQUIRED, not yet run) — the actual missing experiment: `embed_dim=256`
+Paper §V-A: *"The embedding dimensionality d_e is tuned within {32, 256}."* **Every run above used
+{32, 64} and never trained d_e=256** (4× wider than 64; matches the cross-subject batch of 256).
+```bash
+DATA=/scratch/prj/inf_emotion_recognition/DataSet/SEED-VII
+python train_maet.py --config configs/maet_seed_vii.yaml --data-dir $DATA \
+    --norm global_subject --embed-dim 256 --lr 1e-4 --weight-decay 0.01 \
+    --no-val --device cuda --output-dir runs/maet_d256_noval
+```
+Then re-run the full sweep with the corrected grid (`embed_dim_grid: [32, 256]`) and recompute the
+oracle ceiling.
+
+**CONCLUSION (REVISED 11 Jun 2026): "71.28% irreproducible" is PREMATURE and on hold.** Architecture
+(byte-equivalent), labels, fold balance, and normalization are verified — BUT the HP grid was wrong:
+we searched {32,64} instead of the paper's {32,256}, so the 53.41% baseline is under-capacity and
+the 58.21% "ceiling" maxed over the wrong grid. Adversarial training is correctly excluded (§V-A:
+cross-subject only) and is NOT the gap. The reproducibility verdict is paused until the d_e=256 runs
+(Run 10) complete.
+
+### Reproduce the honest baseline
+```bash
+# compute nodes see /scratch, NOT /rds (see HPC notes)
+DATA=/scratch/prj/inf_emotion_recognition/DataSet/SEED-VII
+python train_maet.py --config configs/maet_seed_vii.yaml --data-dir $DATA \
+    --norm global_subject --embed-dim 64 --lr 1e-4 --weight-decay 0.01 \
+    --no-val --device cuda --output-dir runs/maet_canonical_noval
+```
+`train_maet.py` flags: `--norm {global_subject,per_fold}`, `--split {clip,window}`, `--no-val`,
+`--intensity-filter <pct>` (DIAGNOSTIC ONLY — not for Table IV), `--filter-neutral`,
+`--per-subject-tune`. Diagnostic: `scripts/diagnose_fold_balance.py`.
 
 ---
 
@@ -284,32 +387,65 @@ Train accuracy hit 100% by epoch 20 → extreme overfitting → final model usel
 - `model(eeg=..., eye=...)` returning `{"logits": ..., "probs": ...}` — correct
 - EEG loading: `de_LDS_{video_idx}`, reshape `(T, 5, 62)` → `(T, 310)` — correct
 - Eye loading: key = `str(video_idx)` — correct
-- Clip-to-fold mapping via `clip_to_fold()` — verified (5 clips/session/fold)
-- Z-score fit on inner-train only inside each fold — correct
-- Val-based early stopping (test fold never used for selection) — correct
+- Clip-to-fold mapping via `clip_to_fold()` — verified balanced (3 per non-neutral emotion + 2
+  neutral per fold) by `scripts/diagnose_fold_balance.py`
+- **Normalization: GLOBAL per-subject z-score** (paper §V-B / Fig.5), via `--norm global_subject`.
+  Per-fold z-score is stricter but ~5% lower; global per-subject is what the paper uses.
+- **`--no-val` (no inner val split)** is the paper-faithful Table IV setting and scores higher
+  (53.41% vs 47.24%) on the no-filter protocol.
 - `timm` installed in `emotion_env` on HPC — confirmed working
+- ⛔ **Do NOT use `--intensity-filter` for the Table IV baseline** — it is a §V-F-only experiment
+  (which also disables LDS) and produces a non-paper hybrid. Diagnostic use only.
 
 ---
 
-## 🔜 Immediate Next Steps
+## 🏁 Phase 1 Status: REOPENED — `embed_dim=256` (paper grid) never tested
 
-1. **Sync and resubmit subject 1 smoke test** with the overfitting fix:
-   ```bash
-   bash sync_to_hpc.sh
-   # then on HPC: sbatch --wrap (see SLURM commands above)
-   ```
-2. **Check subject 1 result** — should be well above 41.7% with early stopping on val
-3. **If subject 1 looks healthy → run HP tuning** on subjects 1,2,3:
-   ```bash
-   sbatch scripts/tune_maet.slurm $DATA 1,2,3
-   ```
-4. **Read tuning results** → `runs/maet_tune_<JOBID>/tuning_results.json`
-5. **Full 20-subject eval** with best HPs:
-   ```bash
-   sbatch scripts/train_maet.slurm $DATA
-   # or with tuned HPs: python train_maet.py --lr <best> --weight-decay <best> --embed-dim <best>
-   ```
-6. **Target: 71.28%** — if not reached, next levers are wider HP grid and/or longer patience
+Best honest result so far = **53.41% ± 9.66%** (canonical no-filter, no-val) — but at `embed_dim=64`,
+which is **off the paper's {32, 256} grid**. The "71.28% irreproducible / oracle 58.21%" verdict is
+**ON HOLD**: it was computed over the wrong HP grid. ⚠️ **Run 10 (`--embed-dim 256`) is required
+before any reproducibility claim.** Full handoff: **`handoff.md`** (project root). Diagnosis recorded
+in memory: [[maet-replication-gap-correction]] and [[maet-embed-dim-grid-error]].
+
+> ⚠️ **TODO before submission:** `preliminary_report.md` + `.tex` and the old
+> `results/PHASE1_MAET_FINAL_52.46pct/` artefacts still cite **52.46%** with the wrong filtering
+> narrative. Update them to **53.41%** + the reproducibility-gap framing.
+
+---
+
+## 🔜 Immediate Next Steps — Phase 2 (DAMS-GCT)
+
+### Design (in progress)
+A DAMS-GCT design brainstorm is underway. Before writing any model code:
+1. **Agree the architecture** — GCN spatial encoder (reuse `graph_encoder.py` base) +
+   MC Dropout uncertainty + cross-modal attention fusion with modality dropout.
+2. **Resolve the interface** — must match `forward(eeg=(B,310), eye=(B,33)) → {logits, probs}`
+   so `train_maet.py` can swap MAET → DAMS-GCT with minimal changes.
+3. **Write the spec** → `docs/superpowers/specs/YYYY-MM-DD-dams-gct-design.md`
+4. **Write the implementation plan** via `writing-plans` skill
+
+### Existing Phase 2 scaffold (CAUTION)
+`src/models/dams_gct.py` (393 lines) was scaffolded earlier but is **mismatched**:
+- Oriented toward MultiPhysio (peripheral ECG/EDA/EMG encoders), not SEED-VII EEG+Eye
+- Uses **Evidential** (Dirichlet) uncertainty, not the MC Dropout the report promises
+- Imports from `graph_encoder`, `temporal_transformer`, `unimodal`, `fusion`, `uncertainty`
+  (all exist: 251 / 222 / 64 / 142 / 103 lines respectively)
+- **Do not modify until the design is approved** — the modules may be reusable as-is
+
+### Once design is approved
+```bash
+# Run GCN/DAMS-GCT subject-1 smoke test — SAME canonical protocol as the 53.41% baseline
+# (NO --intensity-filter; --no-val; global z-score) so any gain is attributable to the model.
+DATA=/scratch/prj/inf_emotion_recognition/DataSet/SEED-VII
+sbatch --job-name=damsgct_smoke --partition=interruptible_gpu --gres=gpu:1 --mem=32G --time=02:00:00 --requeue \
+  --output=logs/damsgct_%j.out --error=logs/damsgct_%j.err \
+  --wrap="export PYTHONNOUSERSITE=1 && ~/.conda/envs/emotion_env/bin/python train_damsgct.py \
+    --data-dir $DATA --subject 1 --norm global_subject --no-val --device cuda"
+```
+
+### Optional Phase 1 follow-up (low priority)
+- Full-cohort EEG-only + Eye-only ablation runs (for direct comparison with paper Tables III–IV)
+- Author contact email to clarify the preprocessing/training gap
 
 ---
 
@@ -329,9 +465,43 @@ Key packages in `emotion_env`:
 
 ## 📝 Notes for Claude
 
+### Phase 1 (MAET — complete)
 - Read `train_maet.py` before touching anything — it is the single source of truth for the training loop
 - `MAET model.py` (root) is the official GitHub reference — compare against it when in doubt, never modify it
-- Always `bash sync_to_hpc.sh` before submitting any HPC job
+- Honest Phase-1 result: **53.41%** (`runs/maet_canonical_noval`). The old
+  `results/PHASE1_MAET_FINAL_52.46pct/` is the INVALID filtered hybrid — do not cite it.
+- ⛔ **HPC data path differs by node:** `/rds/prj/inf_emotion_recognition/...` is **LOGIN-NODE ONLY**;
+  SLURM compute nodes must use **`/scratch/prj/inf_emotion_recognition/DataSet/SEED-VII`** (else
+  "EEG_features not found"). Prefer partition `interruptible_gpu` (A100 80GB, fast alloc, `--requeue`).
+- The synced HPC `train_maet.py` was replaced this session with the clean augmentation-free version
+  that supports `--no-val`; backup at `~/Kings_Final_Year_Project_Sync/train_maet_aug_backup.py`.
+  HPC result aggregators: `report_canonical.py`, `report_tune.py`.
+- **Submission pattern for HPC jobs** (always use full python path — `source activate` fails in /bin/sh):
+  ```bash
+  --wrap="export PYTHONNOUSERSITE=1 && ~/.conda/envs/emotion_env/bin/python train_maet.py ..."
+  ```
+- SSH is key-based / non-interactive in-session (`ssh k25033735@hpc.create.kcl.ac.uk` works without an MFA prompt)
+- rsync (sync_to_hpc.sh) occasionally fails with status 12 on large files — fall back to `scp` for individual files
+
+### Phase 2 (DAMS-GCT — in design)
+- `src/models/dams_gct.py` — existing scaffold (393 lines), currently MultiPhysio-oriented; **do not modify until design approved**
+- `src/models/graph_encoder.py` — `DynamicGraphEncoder` (251 lines), likely reusable
+- `src/models/fusion.py` — `CrossModalAttentionFusion` with modality dropout (142 lines), likely reusable
+- `src/models/maet/` — MAET reference; DAMS-GCT must match its `forward(eeg=..., eye=...)` interface
+- Design spec will land in `docs/superpowers/specs/`
+
+### General
+- Always `bash sync_to_hpc.sh` (or `scp`) before submitting any HPC job
 - GitHub username: `V1cky16112003`, repo: `Kings-final-year-project` (private)
 - HPC username: `k25033735`
 - The `Project Backup files/` directory contains sensitive files (API keys, private key, VPN config) — it is gitignored and must never be committed
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+Rules:
+- For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).

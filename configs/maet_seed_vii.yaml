@@ -22,7 +22,11 @@ model:
   name: "maet"
   eeg_dim: 310
   eye_dim: 33
-  embed_dim: 64              # d_e; paper tunes {32, 64}
+  embed_dim: 64              # d_e. ⚠️ PAPER TUNES {32, 256}, NOT {32, 64}.
+                             # 64 is OFF-GRID: the 53.41% baseline used an
+                             # under-capacity model the paper never reports.
+                             # Subject-dependent almost certainly uses 256 (4× wider;
+                             # cross-subject batch is also 256). MUST test --embed-dim 256.
   depth: 3                   # total depth = La + Lm = 2 + 1
   num_views: 5               # v = 5 multi-view tokens (eeg_seq_len & eye_seq_len)
   num_heads: 4               # h = 4 attention heads
@@ -69,4 +73,4 @@ training:
 tuning:
   lr_grid: [0.00003, 0.0001, 0.0003]
   wd_grid: [0.0001, 0.01, 0.1]
-  embed_dim_grid: [32, 64]
+  embed_dim_grid: [32, 256]   # paper §V-A: d_e tuned within {32, 256} (was {32,64} — WRONG)
