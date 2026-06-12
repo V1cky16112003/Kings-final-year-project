@@ -300,7 +300,21 @@ class CosineWarmupScheduler(torch.optim.lr_scheduler._LRScheduler):
 
 # ── Training ──────────────────────────────────────────────────────────────────
 
-def evaluate_loader(model, loader, device, use_amp):
+def _forward_modality(model, eeg_b, eye_b, modality):
+    """Call MAET with only the active modality (paper §V-B unimodal experiments).
+
+    'eeg'  -> EEG-only  : model(eeg=x, eye=None)  uses head_eeg (token mean-pool)
+    'eye'  -> Eye-only  : model(eeg=None, eye=x)  uses head_eye (token mean-pool)
+    'both' -> multimodal: model(eeg=x, eye=x)     uses attention fusion + head
+    """
+    if modality == "eeg":
+        return model(eeg=eeg_b, eye=None)
+    if modality == "eye":
+        return model(eeg=None, eye=eye_b)
+    return model(eeg=eeg_b, eye=eye_b)
+
+
+def evaluate_loader(model, loader, device, use_amp, modality="both"):
     """Run inference on a DataLoader and return accuracy, preds, labels."""
     model.eval()
     correct, total = 0, 0
@@ -311,7 +325,7 @@ def evaluate_loader(model, loader, device, use_amp):
             eye_b  = eye_b.to(device, non_blocking=True)
             lbl_b  = lbl_b.to(device, non_blocking=True)
             with torch.amp.autocast("cuda", enabled=use_amp):
-                out = model(eeg=eeg_b, eye=eye_b)
+                out = _forward_modality(model, eeg_b, eye_b, modality)
             preds = out["logits"].argmax(-1)
             correct += (preds == lbl_b).sum().item()
             total   += lbl_b.size(0)
@@ -327,6 +341,7 @@ def train_one_fold(
     config: dict,
     device: torch.device,
     val_eeg=None, val_eye=None, val_labels=None,
+    modality="both",
 ) -> Dict:
     """Train MAET for one CV fold.
 
@@ -383,7 +398,7 @@ def train_one_fold(
             lbl_b = lbl_b.to(device, non_blocking=True)
             optimiser.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", enabled=use_amp):
-                out  = model(eeg=eeg_b, eye=eye_b)
+                out  = _forward_modality(model, eeg_b, eye_b, modality)
                 loss = criterion(out["logits"], lbl_b)
             scaler.scale(loss).backward()
             if grad_clip > 0:
@@ -397,7 +412,7 @@ def train_one_fold(
         scheduler.step()
 
         if has_val:
-            val_acc, _, _ = evaluate_loader(model, val_loader, device, use_amp)
+            val_acc, _, _ = evaluate_loader(model, val_loader, device, use_amp, modality)
             if val_acc > best_val_acc:
                 best_val_acc = val_acc
                 patience_ctr = 0
@@ -426,7 +441,7 @@ def train_one_fold(
         model.load_state_dict(torch.load(ckpt.name, map_location=device, weights_only=True))
         _os.unlink(ckpt.name)
 
-    acc, preds, lbls = evaluate_loader(model, test_loader, device, use_amp)
+    acc, preds, lbls = evaluate_loader(model, test_loader, device, use_amp, modality)
     return {"accuracy": acc, "preds": preds, "labels": lbls,
             "best_val_acc": (best_val_acc if has_val else None)}
 
@@ -446,7 +461,7 @@ def fit_apply_zscore(train_eeg, train_eye, eval_eeg, eval_eye):
 # ── Evaluation (4-fold test) ────────────────────────────────────────────────
 
 def run_evaluation(subjects, config, device, output_dir, val_frac=0.2, seed=42,
-                   norm_mode="global_subject", use_val=True):
+                   norm_mode="global_subject", use_val=True, modality="both"):
     """Standard subject-dependent 4-fold CV with val-based early stopping.
 
     For each (subject, fold):
@@ -466,7 +481,7 @@ def run_evaluation(subjects, config, device, output_dir, val_frac=0.2, seed=42,
     all_subject_accs, per_subject = [], {}
     all_preds_global: List[int] = []   # aggregated across all subjects/folds
     all_labels_global: List[int] = []
-    logger.info(f"Normalisation mode: {norm_mode}")
+    logger.info(f"Normalisation mode: {norm_mode} | modality: {modality}")
 
     for subj in subjects:
         sid = subj["subject_id"]
@@ -536,6 +551,7 @@ def run_evaluation(subjects, config, device, output_dir, val_frac=0.2, seed=42,
                 zs_eeg(eeg[inner_train]), zs_eye(eye[inner_train]), labels[inner_train],
                 zs_eeg(eeg[test_mask]),   zs_eye(eye[test_mask]),   labels[test_mask],
                 config, device,
+                modality=modality,
                 **val_kwargs,
             )
             fold_accs.append(result["accuracy"])
@@ -551,20 +567,28 @@ def run_evaluation(subjects, config, device, output_dir, val_frac=0.2, seed=42,
             all_labels_global.extend(subj_labels)
             logger.info(f"\n  Subject {sid} — 4-fold mean accuracy: {subj_acc:.4f}")
 
+    # Paper subject-dependent targets (Jiang et al. TAFFC 2025):
+    #   multimodal 71.28% (Table IV) · EEG-only total band 58.11% · Eye-only 50.31%
+    PAPER_TARGET = {"both": 0.7128, "eeg": 0.5811, "eye": 0.5031}
+    target = PAPER_TARGET.get(modality, 0.7128)
+    target_label = {"both": "Table IV multimodal", "eeg": "EEG-only total band",
+                    "eye": "Eye-only"}.get(modality, "Table IV multimodal")
+
     if all_subject_accs:
         mean_acc = float(np.mean(all_subject_accs))
         std_acc = float(np.std(all_subject_accs))
         logger.info(f"\n{'='*64}")
-        logger.info(f"FINAL: {mean_acc*100:.2f}% ± {std_acc*100:.2f}%  "
+        logger.info(f"FINAL [{modality}]: {mean_acc*100:.2f}% ± {std_acc*100:.2f}%  "
                     f"(n={len(all_subject_accs)} subjects)")
-        logger.info(f"Target (paper Table IV, multimodal): 71.28%")
+        logger.info(f"Target (paper {target_label}): {target*100:.2f}%")
         logger.info(f"{'='*64}")
         with open(os.path.join(output_dir, "results.json"), "w") as f:
             json.dump({
+                "modality": modality,
                 "per_subject_accuracy": per_subject,
                 "mean_accuracy": mean_acc,
                 "std_accuracy": std_acc,
-                "target_accuracy": 0.7128,
+                "target_accuracy": target,
                 "config": config,
             }, f, indent=2)
         with open(os.path.join(output_dir, "predictions.json"), "w") as f:
@@ -850,6 +874,13 @@ def main():
     parser.add_argument("--filter-neutral", action="store_true",
                         help="Also apply the intensity filter to neutral clips (default keeps "
                              "all neutral windows since neutral has no meaningful induction).")
+    parser.add_argument("--modality", type=str, default="both",
+                        choices=["both", "eeg", "eye"],
+                        help="Which modality MAET sees (paper §V-B). 'both' = multimodal "
+                             "attention fusion (target 71.28%%); 'eeg' = EEG-only total band, "
+                             "head_eeg (target 58.11%%); 'eye' = Eye-only, head_eye "
+                             "(target 50.31%%). Trained DIRECTLY on the chosen modality "
+                             "(not the prompt-tuning-from-multimodal variant).")
     args = parser.parse_args()
 
     with open(args.config) as f:
@@ -887,7 +918,7 @@ def main():
     logger.info("Clip-level folds mixing all 4 sessions (paper §III-C / §V-B)")
     logger.info("=" * 64)
     logger.info(f"Device: {device} | mode={'TUNE' if args.tune else 'EVAL'} | "
-                f"norm={args.norm} | "
+                f"modality={args.modality} | norm={args.norm} | "
                 f"lr={config['training']['learning_rate']} "
                 f"wd={config['training']['weight_decay']} "
                 f"embed_dim={config['model']['embed_dim']} "
@@ -935,7 +966,8 @@ def main():
     else:
         val_frac = config.get("training", {}).get("val_frac", args.val_frac)
         run_evaluation(subjects, config, device, args.output_dir, val_frac=val_frac,
-                       seed=args.seed, norm_mode=args.norm, use_val=not args.no_val)
+                       seed=args.seed, norm_mode=args.norm, use_val=not args.no_val,
+                       modality=args.modality)
 
 
 if __name__ == "__main__":
