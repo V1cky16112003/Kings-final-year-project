@@ -132,13 +132,15 @@ class Block(nn.Module):
 
         mlp_hidden_dim = int(dim * mlp_ratio)
 
-        # Modality-specific FFN experts (Adaptive blocks only)
-        self.norm2_text = norm_layer(dim)
-        self.norm2_imag = norm_layer(dim)
-        self.mlp_text = Mlp(in_features=dim, hidden_features=mlp_hidden_dim,
-                            act_layer=act_layer, drop=drop)
-        self.mlp_imag = Mlp(in_features=dim, hidden_features=mlp_hidden_dim,
-                            act_layer=act_layer, drop=drop)
+        # Modality-specific FFN experts — Adaptive blocks only (not Mixture)
+        # Paper §IV-A2: Mixture block uses Mix-FFN, not EEG-FFN/EYE-FFN
+        if not with_mixffn:
+            self.norm2_text = norm_layer(dim)
+            self.norm2_imag = norm_layer(dim)
+            self.mlp_text = Mlp(in_features=dim, hidden_features=mlp_hidden_dim,
+                                act_layer=act_layer, drop=drop)
+            self.mlp_imag = Mlp(in_features=dim, hidden_features=mlp_hidden_dim,
+                                act_layer=act_layer, drop=drop)
 
         # Mix-FFN (Mixture block only)
         # Change 6: Mixture block uses ReLU (vanilla Transformer)
