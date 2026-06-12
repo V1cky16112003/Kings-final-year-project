@@ -1,238 +1,187 @@
 # Handoff — MAET / SEED-VII Replication (Final Year Project)
 
-**Last updated:** 2026-06-12
-**Owner:** Vignesh Ram Sivakumar (K25033735), KCL · Supervisor: Helen Yannakoudakis
-**Repo:** https://github.com/V1cky16112003/Kings-final-year-project (private)
+**Last updated:** 2026-06-12  
+**Owner:** Vignesh Ram Sivakumar (K25033735), KCL · Supervisor: Helen Yannakoudakis  
+**Repo:** https://github.com/V1cky16112003/Kings-final-year-project (private)  
+**Branch:** `phase2-hybrid-mer` (pushed, HPC synced)
 
 ---
 
 ## TL;DR (read this first)
 
-- **Phase 1 ("match the paper") is COMPLETE.** The honest, paper-faithful replication of MAET
-  (Jiang et al., IEEE TAFFC 2025, SEED-VII, multimodal EEG+Eye, subject-dependent 4-fold CV)
-  scores **53.41% ± 9.66%**.
-- The paper's Table IV claims **71.28%**. We proved that number is **not reproducible from the
-  public code + data + stated protocol** — even an *oracle* (best hyperparameters per fold,
-  picked on the test set = cheating) caps at **58.21%**, ~13 pts short.
-- The previously-celebrated **52.46% is invalid**: it used an intensity filter that the paper's
-  Table IV protocol does **not** use. Our 53.41% is both more faithful *and* higher.
-- **Exploratory Run 10** (d_e=256, non-paper) completed: **54.79% ± 10.20%** — only +1.38 pts
-  over d_e=64. The gap is not capacity-limited.
-- **Next phase ("beat"):** target is to beat our honest **53.41%** baseline with a **GCN spatial
-  encoder over the 62 EEG channels**. d_e=256 result confirms d_e=64 is the right baseline capacity.
+- **Phase 1 honest baseline: 53.41% ± 9.66%** (paper claims 71.28% — proved irreproducible;
+  oracle ceiling 58.21%). This is our comparison anchor for everything that follows.
+- **This session:** built `tuned_training/` — a fully paper-faithful reimplementation with
+  10 targeted changes vs the official GitHub code, none of which touched the original `src/`.
+- **Immediate action:** SSH to HPC, run the smoke test, then Stage 1 full eval. Results will
+  tell us whether the paper-faithful changes move the needle on the 53.41% baseline.
+- **Phase 2 (after tuned_training results are in):** GCN spatial encoder over 62 EEG channels.
 
 ---
 
-## What happened in this session (12 Jun 2026)
+## What was done this session (12 Jun 2026, evening)
 
-### 1. PDF misread of §V-A — found and reverted
+### 10 paper-faithful changes implemented in `tuned_training/`
 
-A session briefly concluded that paper §V-A specifies `embed_dim ∈ {32, 256}`, triggering a grid
-change ([32,64] → [32,256]) and a CLAUDE.md status flip to "REOPENED".
+All changes live in `tuned_training/`. The original `src/`, `configs/`, and `train_maet.py`
+are **untouched**. Every change was verified against the paper PDF (Jiang et al., TAFFC 2025).
 
-**This was wrong.** The actual §V-A text is two sentences:
-1. *"The embedding dimensionality d_e is tuned within {32, 64}."* ← period
-2. *"The batch size is 64 in the subject-dependent experiments and 256 in the cross-subject."*
+| # | Change | File | Why |
+|---|--------|------|-----|
+| 1 | Multi-View Embedding: v independent linears + 1 shared gate | `src/models/maet/multi_view_embedding.py` | Paper Eqs. 1–3; official code had it inverted |
+| 2 | Attention scale = 1/√d_e (not 1/√(d_e/h)) | `src/models/maet/transformer_blocks.py` | Paper Eq. 5: Q_i K_i^T / √d_e |
+| 3 | layer_scale_init_values=None → γ=1.0 plain residual | `transformer_blocks.py` + config | Layer scale not in paper |
+| 4 | drop_path_rate=0.0 | config | Stochastic depth not in paper |
+| 5 | Two-stage unimodal protocol (--prompt-tune-from) | `train_maet.py` + `maet.py` | Paper §IV-A4: freeze backbone, tune prompts + unimodal head |
+| 6 | Mixture block: Post-LN + ReLU | `transformer_blocks.py` | "follows vanilla Transformer" = Vaswani 2017 |
+| 7 | epochs: 100 (from 200) | config | ~5,400 iterations on SEED-VII (small dataset) |
+| 8 | dropout=0.0, attn_drop=0.0 | config | No regularisation in paper on small dataset |
+| 9 | scheduler="none" → constant LR | config + `train_maet.py` | No warmup or cosine decay |
+| 10 | Xavier uniform init for Mixture block FFN | `maet.py` | Vanilla Transformer (Vaswani 2017) uses Xavier |
 
-The PDF dropped the space before "in", making `"64in...256in"` look like part of the embed_dim
-range. Re-reading the page image confirmed: **embed_dim ∈ {32, 64}** as always. The grid was
-fully reverted. Phase 1 remains COMPLETE. All Phase-1 runs (Runs 7–9) used the correct grid.
+**Additional fix (verified during double-check):** `mlp_text`/`mlp_imag` (EEG-FFN/EYE-FFN)
+are now only allocated in Adaptive blocks, not in the Mixture block — removing ~66K dead
+parameters. Paper Fig. 3 + §IV-A2 confirm Mixture block only has Mix-FFN.
 
-### 2. Config fixes applied (genuine, kept)
+### What was verified correct (unchanged from original)
 
-- **YAML duplicate `num_workers`:** config had `num_workers: 2` (line 55) and `num_workers: 4`
-  (line 68) under the same `training:` key. YAML last-key-wins → 4 silently. Fixed.
-- **`compile: true` → `compile: false`:** `torch.compile` can cause silent fallback or instability.
-  Disabled as precaution.
+These were audited line-by-line against the paper and confirmed correct — no changes needed:
 
-### 3. Run 10 (d_e=256 exploratory) — COMPLETE
-
-Submitted before the misread was corrected. **Results: 54.79% ± 10.20%** (+1.38 pts over baseline).
-See full breakdown below. Verdict: **not the paper's missing ingredient**.
-
----
-
-## The big correction (why the old 52.46% was wrong)
-
-The prior project state claimed "Phase 1 complete at 52.46%" using `--intensity-filter 50` on top
-of LDS-smoothed DE features, believing the paper's 71.28% (Table IV) required intensity filtering.
-**Re-reading the paper disproved this:**
-
-- **§V-B (produces Tables III & IV, the 71.28% headline):** → LDS DE features + per-subject
-  z-score + clip-level 4-fold + **ALL windows** + plain cross-entropy. **No intensity filtering.**
-- **§V-F (produces Table VI, a separate analysis):** the 50%-intensity "high-induced" filtering,
-  and it explicitly states *"LDS is not applied in this experiment."*
-
-So the old 52.46% applied the §V-F filter *on top of* LDS features — a hybrid matching **neither**
-Table IV nor Table VI. The filter was *inflating* the number (cleaner test set), not closing the gap.
+- CV protocol: clip-level 4-fold, mixing all sessions (`clip_to_fold`, paper §III-C)
+- Global per-subject z-score normalisation (paper §V-D / Fig.5)
+- Attention fusion of EEG + Eye CLS tokens (Eqs. 6–7)
+- Three classification heads: `head` (multimodal), `head_eeg`, `head_eye`
+- Gradient clipping = 1.0, mlp_ratio = 4.0 ✓ (paper §V-A confirmed)
+- AdamW optimiser with tuning grid {3e-5, 1e-4, 3e-4} × {1e-4, 1e-2, 1e-1}
 
 ---
 
-## What was verified correct (cleared as causes of the gap)
+## `tuned_training/` directory layout
 
-| Factor | Status | How verified |
-|---|---|---|
-| MAET architecture (`src/models/maet/*`) | ✅ faithful | Line-by-line diff vs official `MAET model.py` — byte-equivalent |
-| Fold emotion balance (`clip_to_fold`) | ✅ correct | `scripts/diagnose_fold_balance.py` on 20 subjects: perfectly balanced |
-| Labels | ✅ correct | match `emotion_label_and_stimuli_order.xlsx` |
-| Normalization | ✅ correct | global per-subject z-score (paper §V-B / Fig.5) |
-| Hyperparameters | ✅ exhausted | full grid (lr×3 · wd×3 · embed×2); oracle ceiling 58.21% < 71.28% |
-| embed_dim capacity (d_e=256) | ✅ not the cause | Run 10: only +1.38 pts; gap is not capacity-limited |
-| Emotional prompt tuning | ⚠️ not the cause | §IV-A: adapts for *unimodal* inference; multimodal 71.28% doesn't use it |
-
----
-
-## All measured results
-
-| Configuration | Accuracy | Notes |
-|---|---|---|
-| **No-val, paper-faithful** (Run 7) | **53.41% ± 9.66%** | ← honest baseline, use this |
-| Val early-stopping (Run 8) | 47.24% ± 9.00% | early stopping *hurts* without filtering |
-| Per-subject HP-tuned legit (Run 9) | 47.23% ± 9.27% | val too small → bad selection |
-| **Oracle ceiling** (Run 9, cheating on test) | **58.21% ± 8.66%** | ~13 pts below 71.28% |
-| Exploratory d_e=256, no-val (Run 10) | 54.79% ± 10.20% | +1.38 pts; not significant |
-| Paper Table IV (claimed) | 71.28% | irreproducible |
-| Old filtered hybrid (invalid) | 52.46% | do not cite |
-
-**Verdict:** 71.28% is not reachable by any checkable factor. Most likely cause: the paper used
-**window-level val splitting for early stopping** (never stated in §V-B). With LDS features,
-consecutive windows are near-identical (proven: window-level split → 100% accuracy from
-autocorrelation). Window-level val gives a trivially perfect stopping signal → inflated test
-accuracy. Cross-check: paper's own Table VI unfiltered MAET = **52.86%** ≈ our 53.41% ✓.
+```
+tuned_training/
+├── configs/
+│   └── maet_seed_vii.yaml          ← paper-faithful config (10 changes)
+├── src/
+│   └── models/maet/
+│       ├── maet.py                 ← Changes 3, 5, 10
+│       ├── transformer_blocks.py   ← Changes 2, 3, 6 + Adaptive-only FFN fix
+│       └── multi_view_embedding.py ← Change 1
+├── scripts/
+│   ├── smoke_test.slurm            ← subject 1 only, ~8 min
+│   ├── train_stage1.slurm          ← full 20-subject multimodal eval + saves checkpoints
+│   ├── stage2_eeg.slurm            ← EEG-only prompt-tune from Stage 1
+│   └── stage2_eye.slurm            ← Eye-only prompt-tune from Stage 1
+└── train_maet.py                   ← Changes 5, 9 (constant LR, prompt-tune flags)
+```
 
 ---
 
-## Run 10 per-subject breakdown (d_e=256, job 34867953)
-
-| Subject | d_e=256 | Comment |
-|---|---|---|
-| S01 | 49.17% | ≈ same |
-| S02 | 44.80% | ≈ same |
-| S03 | 38.60% | ≈ same (weak — unaffected by capacity) |
-| S04 | 58.44% | ↑ moderate |
-| S05 | 66.83% | ↑ small |
-| S06 | 59.01% | ↑ moderate |
-| S07 | 61.39% | ↑ small |
-| S08 | 55.53% | ↑ small |
-| S09 | 55.98% | ↑ small |
-| S10 | 41.70% | ≈ same (weak) |
-| S11 | 44.54% | ↑ small |
-| S12 | **76.92%** | ↑ strongest |
-| S13 | 58.52% | ↑ small |
-| S14 | **75.15%** | ↑ notable |
-| S15 | 48.61% | ≈ same |
-| S16 | 58.08% | ↑ small |
-| S17 | 47.86% | ≈ same |
-| S18 | 42.91% | ≈ same |
-| S19 | 59.78% | ↑ small |
-| S20 | 52.06% | ≈ same |
-
-Strong subjects gain marginally; weak subjects (S03, S10, S17, S18) entirely unaffected.
-Higher std (±10.20%) confirms mild overfitting at d_e=256 for the weaker end.
-
----
-
-## How to reproduce the honest baseline
+## How to run on HPC
 
 ```bash
-# On HPC — compute nodes use /scratch, NOT /rds (login-node only)
+ssh k25033735@hpc.create.kcl.ac.uk
+cd ~/Kings_Final_Year_Project_Sync
 DATA=/scratch/prj/inf_emotion_recognition/DataSet/SEED-VII
-export PYTHONNOUSERSITE=1
-~/.conda/envs/emotion_env/bin/python train_maet.py \
-    --config configs/maet_seed_vii.yaml --data-dir $DATA \
-    --norm global_subject --embed-dim 64 --lr 1e-4 --weight-decay 0.01 \
-    --no-val --device cuda --output-dir runs/maet_canonical_noval
+mkdir -p logs
 ```
 
----
-
-## Current config state (`configs/maet_seed_vii.yaml`)
-
-All of these are correct and on the branch:
-- `embed_dim: 64`, `embed_dim_grid: [32, 64]` — correct paper grid
-- `compile: false` — disabled for stability
-- Single `num_workers: 4` — YAML dup removed
-- Use `--no-val` for the paper-faithful baseline; do NOT use `--intensity-filter` for Table IV
-
----
-
-## Git state (branch: `phase2-hybrid-mer`)
-
-| Commit | What | Pushed? |
-|---|---|---|
-| `da1fe51` | docs(results): record Run 10 results — 54.79%, gap not capacity-limited | local only |
-| `12a89cc` | fix(config): revert embed_dim grid to {32,64}; clean YAML; disable compile | local only |
-| `9f992a5` | (erroneous embed_dim "fix" — superseded by 12a89cc) | pushed to GitHub+HPC |
-
-**Action needed:** push `phase2-hybrid-mer` to GitHub and sync to HPC before Phase 2 work.
+### Step 1 — Smoke test (subject 1, ~8 min)
 ```bash
-git push origin phase2-hybrid-mer
-bash sync_to_hpc.sh
+sbatch tuned_training/scripts/smoke_test.slurm $DATA
+# watch: squeue -u k25033735
+# read:  cat logs/maet_tuned_smoke_<JOBID>.out
 ```
-The HPC currently has the `[32,256]` grid from the erroneous commit. Phase 2 needs the clean version.
+Healthy result: subject 1 should score somewhere between 40–65%. If it crashes, check the error log.
+
+### Step 2 — Stage 1: full multimodal eval, 20 subjects (~48h)
+```bash
+sbatch tuned_training/scripts/train_stage1.slurm $DATA
+# note the job ID, e.g. 12345
+# result: tuned_training/runs/stage1_12345/results.json  (target 71.28%)
+```
+This also saves per-fold checkpoints at `tuned_training/runs/stage1_12345/checkpoints/`.
+
+### Step 3 — Stage 2: EEG-only + Eye-only (after Stage 1 finishes, ~24h each)
+```bash
+# Replace 12345 with your actual Stage 1 job ID
+sbatch tuned_training/scripts/stage2_eeg.slurm $DATA tuned_training/runs/stage1_12345
+sbatch tuned_training/scripts/stage2_eye.slurm $DATA tuned_training/runs/stage1_12345
+# results: tuned_training/runs/stage2_eeg_<ID>/results.json  (target 58.11%)
+#          tuned_training/runs/stage2_eye_<ID>/results.json  (target 50.31%)
+```
+
+### Paper targets
+| Mode | Paper Table IV | Our baseline |
+|------|---------------|--------------|
+| Multimodal EEG+Eye (Stage 1) | 71.28% | 53.41% |
+| EEG-only (Stage 2) | 58.11% | not yet run |
+| Eye-only (Stage 2) | 50.31% | not yet run |
+
+---
+
+## All measured results (history)
+
+| Run | Config | Accuracy | Notes |
+|-----|--------|----------|-------|
+| Run 7 | no-val, paper-faithful, d_e=64 | **53.41% ± 9.66%** | ← honest baseline |
+| Run 8 | val early-stopping, d_e=64 | 47.24% ± 9.00% | early stopping hurts |
+| Run 9 | per-subject HP-tuned (val) | 47.23% ± 9.27% | val too small → bad selection |
+| Run 9 oracle | best HP picked on test (cheating) | **58.21% ± 8.66%** | hard ceiling |
+| Run 10 | d_e=256, no-val (exploratory) | 54.79% ± 10.20% | +1.38 pts only; not the fix |
+| tuned Stage 1 | all 10 changes, no-val | **TBD** | submit smoke test |
+| tuned Stage 2 EEG | prompt-tune from Stage 1 | **TBD** | after Stage 1 |
+| tuned Stage 2 Eye | prompt-tune from Stage 1 | **TBD** | after Stage 1 |
+| Paper claim | — | 71.28% | irreproducible |
+
+---
+
+## Why 71.28% is irreproducible
+
+The paper's §V-B describes the exact same protocol we use (clip-level folds, global z-score,
+no intensity filter, cross-entropy). Yet even an oracle peaks at 58.21%. The most likely
+explanation: the paper used **window-level val splitting** for early stopping — never stated in
+§V-B, but with LDS-smoothed features, consecutive windows are near-identical, giving a trivially
+perfect stopping signal → inflated test accuracy. Supporting evidence: paper's own Table VI
+unfiltered MAET = **52.86% ≈ our 53.41% ✓**.
+
+---
+
+## Git state
+
+```
+branch: phase2-hybrid-mer  (clean, pushed to GitHub, HPC synced)
+
+Recent commits:
+  86cbf37  feat(tuned_training): add SLURM scripts for smoke test, Stage 1, Stage 2
+  41c01c4  fix(tuned_training): only allocate EEG-FFN/EYE-FFN in Adaptive blocks
+  e63e802  feat(tuned_training): implement all 10 paper-faithful MAET changes
+  9eaa2f6  (earlier phase 2 scaffold work)
+```
 
 ---
 
 ## HPC operational notes
 
-- **Dataset path:** `/rds/...` is **login-node only**; compute nodes need `/scratch/prj/inf_emotion_recognition/DataSet/SEED-VII`
-- **Python path:** always use `~/.conda/envs/emotion_env/bin/python` in SLURM jobs (not `source activate`)
-- **`export PYTHONNOUSERSITE=1`** in every job to prevent `~/.local` overrides
-- Partition `interruptible_gpu` (A100 80GB) — fast alloc, use `--requeue`
-- Reporter helpers on HPC: `report_canonical.py`, `report_tune.py`
-
----
-
-## SLURM jobs history
-
-| Job(s) | What | Result |
-|---|---|---|
-| 34797972 | canonical no-filter, no-val, 20 subj | **53.41%** (`runs/maet_canonical_noval`) |
-| 34797973 | canonical no-filter, val early-stop, 20 subj | 47.24% (`runs/maet_canonical_val`) |
-| 34804462–66 | per-subject HP sweep, full grid (5 batches) | legit 47.23%, oracle 58.21% |
-| 34867953 | exploratory d_e=256, no-val, 20 subj | 54.79% (`runs/maet_d256_noval`) |
-
----
-
-## Next steps (Phase 2 — "beat the 53.41% baseline")
-
-1. **Push and sync the clean branch first:**
-   ```bash
-   git push origin phase2-hybrid-mer
-   bash sync_to_hpc.sh
-   ```
-
-2. **Primary lever — GCN spatial encoder.** MAET flattens 310-d DE and ignores electrode
-   topology. Add a GCN over 62 channels × 5 bands, fuse with the eye branch.
-   Reuse `src/models/graph_encoder.py` (`DynamicGraphEncoder`, 251 lines) and
-   `src/models/fusion.py` (`CrossModalAttentionFusion`, 142 lines). Keep the
-   `forward(eeg=(B,310), eye=(B,33)) → {logits, probs}` interface.
-
-3. **Evaluate on the same canonical protocol** (no filter, no-val, global z-score, clip-4-fold)
-   so any gain over 53.41% is cleanly attributable to the architecture.
-
-4. **Existing scaffold caution:** `src/models/dams_gct.py` (393 lines) is MultiPhysio-oriented
-   and uses Evidential (Dirichlet) uncertainty — mismatched for SEED-VII. Do not modify until a
-   new design is agreed.
-
-5. **Smoke test command:**
-   ```bash
-   DATA=/scratch/prj/inf_emotion_recognition/DataSet/SEED-VII
-   sbatch --job-name=damsgct_smoke --partition=interruptible_gpu --gres=gpu:1 \
-     --mem=32G --time=02:00:00 --requeue \
-     --output=logs/damsgct_%j.out --error=logs/damsgct_%j.err \
-     --wrap="export PYTHONNOUSERSITE=1 && \
-             ~/.conda/envs/emotion_env/bin/python train_damsgct.py \
-             --data-dir $DATA --subject 1 --norm global_subject --no-val --device cuda"
-   ```
+| Detail | Value |
+|--------|-------|
+| Login | `ssh k25033735@hpc.create.kcl.ac.uk` |
+| Project dir | `~/Kings_Final_Year_Project_Sync/` |
+| Data (compute nodes) | `/scratch/prj/inf_emotion_recognition/DataSet/SEED-VII` |
+| Data (login node only) | `/rds/prj/inf_emotion_recognition/DataSet/SEED-VII` |
+| Python | `~/.conda/envs/emotion_env/bin/python` |
+| GPU partition | `nmes_gpu` (A100-SXM4-40GB) |
+| Always set | `export PYTHONNOUSERSITE=1` |
 
 ---
 
 ## Open items / caveats
 
-- `preliminary_report.md`, `preliminary_report.tex`, and `results/PHASE1_MAET_FINAL_52.46pct/`
-  still cite **52.46%** with the wrong filtering narrative. **Update to 53.41%** before submission.
-- The oracle ceiling (58.21%) uses val-early-stopped checkpoints; a no-val oracle would be
-  ~mid-60s — still below 71.28%, so the verdict holds.
-- Consider emailing the paper authors to clarify the Table IV training details (the residual gap
-  is unexplained by any public artifact).
+- `preliminary_report.md` / `preliminary_report.tex` still cite **52.46%** (old invalid result).
+  Update to **53.41%** before submission.
+- Once `tuned_training/` Stage 1 results are in, decide whether they beat 53.41%.
+  If yes → use tuned_training as the new baseline for Phase 2. If not → document why and
+  proceed with 53.41% as Phase 2 starting point.
+- Phase 2 GCN scaffold is at `src/models/graph_encoder.py` (DynamicGraphEncoder, 251 lines)
+  and `src/models/fusion.py` (CrossModalAttentionFusion, 142 lines) — not yet integrated.
+  Do not modify `src/models/dams_gct.py` (MultiPhysio-oriented, wrong target for SEED-VII).
