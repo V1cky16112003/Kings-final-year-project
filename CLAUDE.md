@@ -350,10 +350,14 @@ Full 20-subject, the **actual Table IV recipe**: LDS + global per-subject z-scor
 - Run 8 — val early-stop: 47.24% ± 9.00% (`runs/maet_canonical_val`) — early stopping hurts here
 - Run 9 — per-subject HP sweep, full grid (5 batches): legit **47.23%**, **oracle ceiling 58.21% ± 8.66%**
 
-### Run 10 (exploratory) — `embed_dim=256` | HPC job 34867953 | in progress
+### Run 10 (exploratory) — `embed_dim=256` | HPC job 34867953 | 12 Jun 2026 | COMPLETE
 Not a paper-faithful run — d_e=256 is NOT in the paper's {32,64} grid. The "256" in §V-A refers to
 cross-subject **batch size**, not embed_dim (PDF dropped the space before "in", causing a misread).
-Running anyway as an out-of-paper exploration. Output: `runs/maet_d256_noval`.
+Result: **54.79% ± 10.20%** — only +1.38 pts over d_e=64 baseline (53.41%). Output: `runs/maet_d256_noval`.
+- Strong subjects (S12: 76.9%, S14: 75.2%) see minor improvement; weak subjects (S03: 38.6%, S10: 41.7%) unaffected.
+- Higher std (±10.20% vs ±9.66%) suggests mild overfitting for weak subjects at larger capacity.
+- **Verdict: d_e=256 is NOT the paper's missing ingredient.** Gap is not capacity-limited.
+  Reinforces the window-level val split hypothesis — no capacity increase closes a stopping-criterion gap.
 
 **CONCLUSION (11 Jun 2026): 71.28% is NOT reproducible from public artifacts.** Architecture
 (byte-equivalent), labels, fold balance, normalization, and the full HP grid {32,64} are all
