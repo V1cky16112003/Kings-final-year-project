@@ -1,0 +1,90 @@
+{
+  "per_subject_accuracy": {
+    "1": 0.6102771270750058,
+    "2": 0.40697915934136886,
+    "3": 0.25695362555120144,
+    "4": 0.5285230060359095,
+    "5": 0.7186488848149506,
+    "6": 0.44964865990409264,
+    "7": 0.6018679753481704,
+    "8": 0.5346362973909337,
+    "9": 0.5736104160631903,
+    "10": 0.4063933554135544,
+    "11": 0.44757542457542454,
+    "12": 0.756065871990993,
+    "13": 0.501128366754046,
+    "14": 0.5395709990259603,
+    "15": 0.49715559170009377,
+    "16": 0.5983238372739875,
+    "17": 0.3562757841864038,
+    "18": 0.6124891680431895,
+    "19": 0.6023065347597365,
+    "20": 0.4930759258936246
+  },
+  "mean_accuracy": 0.5245753005570919,
+  "std_accuracy": 0.11578127382356904,
+  "target_accuracy": 0.7128,
+  "config": {
+    "dataset": {
+      "name": "seed_vii",
+      "data_dir": "/scratch/prj/inf_emotion_recognition/DataSet/SEED-VII",
+      "num_classes": 7,
+      "num_subjects": 20,
+      "num_sessions": 4,
+      "num_videos": 80,
+      "eeg_dim": 310,
+      "eye_dim": 33
+    },
+    "model": {
+      "name": "maet",
+      "eeg_dim": 310,
+      "eye_dim": 33,
+      "embed_dim": 64,
+      "depth": 3,
+      "num_views": 5,
+      "num_heads": 4,
+      "mlp_ratio": 4.0,
+      "qkv_bias": true,
+      "dropout": 0.1,
+      "attn_drop": 0.1,
+      "drop_path_rate": 0.1,
+      "layer_scale_init_values": 0.1,
+      "mixffn_start_layer_index": 2
+    },
+    "training": {
+      "evaluation_mode": "subject_dependent",
+      "num_folds": 4,
+      "optimizer": "adamw",
+      "learning_rate": 0.0001,
+      "weight_decay": 0.01,
+      "batch_size": 64,
+      "epochs": 200,
+      "patience": 30,
+      "val_frac": 0.2,
+      "num_workers": 4,
+      "scheduler": "cosine_warmup",
+      "warmup_epochs": 10,
+      "gradient_clip": 1.0,
+      "gradient_accumulation_steps": 1,
+      "use_amp": true,
+      "compile": true
+    },
+    "tuning": {
+      "lr_grid": [
+        3e-05,
+        0.0001,
+        0.0003
+      ],
+      "wd_grid": [
+        0.0001,
+        0.01,
+        0.1
+      ],
+      "embed_dim_grid": [
+        32,
+        64
+      ]
+    },
+    "_config_path": "configs/maet_seed_vii.yaml"
+  }
+}

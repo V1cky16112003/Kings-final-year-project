@@ -21,15 +21,13 @@ echo "Node: $SLURM_NODELIST"
 echo "GPU: $(nvidia-smi --query-gpu=name --format=csv,noheader)"
 echo "Started: $(date)"
 
-module load anaconda3/2022.10-gcc-13.2.0
-module load cuda/11.8 2>/dev/null || true
-source activate emotion_env
 export PYTHONNOUSERSITE=1
+PYTHON=~/.conda/envs/emotion_env/bin/python
 
 DATA_DIR="${1:-/scratch/prj/inf_emotion_recognition/DataSet/SEED-VII}"
 SUBJECTS="${2:-1,2,3}"
 
-python train_maet.py \
+$PYTHON train_maet.py \
     --config configs/maet_seed_vii.yaml \
     --data-dir "$DATA_DIR" \
     --subject "$SUBJECTS" \

@@ -52,3 +52,6 @@ env/
 
 # Sensitive backup files (contains keys, VPN config, credentials)
 Project Backup files/
+
+# Graphify knowledge-graph cache (regenerable via graphify update .)
+graphify-out/
