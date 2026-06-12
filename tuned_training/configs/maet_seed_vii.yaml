@@ -1,0 +1,82 @@
+# ============================================================
+#  MAET on SEED-VII — Paper-Faithful Config (tuned_training)
+#  Based on: Jiang et al., IEEE TAFFC 2025, Section V-A
+#
+#  Changes vs original configs/maet_seed_vii.yaml:
+#    Change 3: layer_scale_init_values: null  (plain residual, γ=1.0; not in paper)
+#    Change 4: drop_path_rate: 0.0            (stochastic depth not in paper)
+#    Change 7: epochs: 100                    (down from 200; ~5,400 iters on SEED-VII)
+#    Change 8: dropout: 0.0, attn_drop: 0.0  (no regularisation on small dataset)
+#    Change 9: scheduler: "none"              (constant LR; no warmup, no cosine decay)
+# ============================================================
+
+dataset:
+  name: "seed_vii"
+  data_dir: "/Volumes/inf_emotion_recognition/DataSet/SEED-VII"
+  num_classes: 7
+  num_subjects: 20
+  num_sessions: 4
+  num_videos: 80
+
+  eeg_dim: 310         # 62 channels × 5 frequency bands
+  eye_dim: 33          # 31 eye features + 2 pupil diameter stats
+
+# ── MAET Model hyperparameters ──────────────────────────────
+model:
+  name: "maet"
+  eeg_dim: 310
+  eye_dim: 33
+  embed_dim: 64              # paper §V-A: tunes within {32, 64}
+  depth: 3                   # La=2 Adaptive + Lm=1 Mixture
+  num_views: 5               # v=5 multi-view tokens
+  num_heads: 4               # h=4 attention heads
+  mlp_ratio: 4.0             # FFN hidden = 4 × embed_dim (vanilla Transformer)
+  qkv_bias: true
+
+  # Change 8: dropout removed (not in paper; small dataset ~3,487 windows/subject)
+  dropout: 0.0
+  attn_drop: 0.0
+
+  # Change 4: drop_path_rate=0.0 (stochastic depth not in paper)
+  drop_path_rate: 0.0
+
+  # Change 3: null → gamma=1.0 (plain residual; layer scale not in paper)
+  layer_scale_init_values: null
+
+  mixffn_start_layer_index: 2    # layers 0,1 = Adaptive; layer 2 = Mixture
+
+  # Two-stage unimodal prompt-tuning (Change 5; used with --prompt-tune-from)
+  prompt_len: 2              # tunable {1, 2} per paper §V-A
+
+# ── Training hyperparameters ────────────────────────────────
+training:
+  evaluation_mode: "subject_dependent"
+  num_folds: 4
+
+  optimizer: "adamw"
+  learning_rate: 0.0001      # paper tunes {3e-5, 1e-4, 3e-4}
+  weight_decay: 0.01         # paper tunes {1e-4, 1e-2, 1e-1}
+
+  batch_size: 64             # paper §V-A: 64 for subject-dependent
+  # Change 7: 100 epochs (down from 200; ~5,400 iters on small SEED-VII windows)
+  epochs: 100
+  patience: 30
+  val_frac: 0.2
+  num_workers: 4
+
+  # Change 9: constant LR — no warmup, no cosine decay
+  scheduler: "none"
+  warmup_epochs: 0
+
+  gradient_clip: 1.0
+  gradient_accumulation_steps: 1
+
+  use_amp: true
+  compile: false
+
+# ── Hyperparameter tuning grid ────────────────────────────
+tuning:
+  lr_grid: [0.00003, 0.0001, 0.0003]
+  wd_grid: [0.0001, 0.01, 0.1]
+  embed_dim_grid: [32, 64]
+  prompt_len_grid: [1, 2]    # paper §V-A: prompt_len tuned within {1, 2}
