@@ -186,7 +186,21 @@ class MAET(nn.Module):
         return {"eeg_pos_embed", "eye_pos_embed", "eeg_cls_token", "eye_cls_token",
                 "eeg_type_embed", "eye_type_embed"}
 
-    def forward_features(self, eeg, eye, alpha=0):
+    def forward_encoder(self, eeg=None, eye=None):
+        """
+        Encoder body only: token assembly + transformer blocks + final norm.
+
+        Returns the encoded token sequence ``x`` (no classifier head applied)
+        and the inferred ``modality_type``:
+            - multimodal: x is (B, eeg_seq_len + eye_seq_len + 2, d_e), modality_type=None
+            - eeg-only:   x is (B, eeg_seq_len + 1, d_e),               modality_type="eeg"
+            - eye-only:   x is (B, eye_seq_len + 1, d_e),               modality_type="eye"
+
+        This is the seam used by self-supervised pretraining. It is a pure
+        factoring of the original forward_features pre-head logic — the
+        supervised forward() path is unchanged because forward_features()
+        now calls this method.
+        """
         if eeg is not None:
             eeg = self.eeg_transform(eeg)                      # (B, v, d_e)
             eeg_cls_tokens = self.eeg_cls_token.expand(eeg.size(0), -1, -1)
@@ -225,6 +239,10 @@ class MAET(nn.Module):
             x = blk(x, modality_type=modality_type)
 
         x = self.norm(x)
+        return x, modality_type
+
+    def forward_features(self, eeg, eye, alpha=0):
+        x, modality_type = self.forward_encoder(eeg, eye)
 
         domain_output = None
         if self.domain_generalization:

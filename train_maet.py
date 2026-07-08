@@ -395,6 +395,24 @@ def train_one_fold(
     return {"accuracy": acc, "preds": preds, "labels": lbls}
 
 
+def apply_pretrained_encoder(model, pretrained_path, freeze, device):
+    """Load Path-B pretrained encoder weights into a fresh MAET and optionally
+    freeze the encoder for linear-probe fine-tuning."""
+    from src.models.maet.pretrain import is_encoder_key
+    state = torch.load(pretrained_path, map_location=device, weights_only=True)
+    result = model.load_state_dict(state, strict=False)
+    loaded = [k for k in state if k not in result.unexpected_keys]
+    logger.info(f"  Loaded {len(loaded)} encoder tensors from {pretrained_path}")
+    if freeze:
+        n_frozen = 0
+        for name, p in model.named_parameters():
+            if is_encoder_key(name):
+                p.requires_grad = False
+                n_frozen += 1
+        logger.info(f"  Froze {n_frozen} encoder tensors (linear probe mode)")
+    return model
+
+
 def fit_apply_zscore(train_eeg, train_eye, eval_eeg, eval_eye):
     """Z-score EEG+Eye: fit on train windows only, apply to train and eval."""
     eeg_mean, eeg_std = zscore_fit(train_eeg)
