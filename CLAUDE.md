@@ -377,9 +377,8 @@ closed** — see `handoff.md`'s "34.34% vs 53.40% inconsistency — RESOLVED" se
    - SSL pretraining (`path_b_pretraining/`) **(CLOSED)**: Stage 3 ablation yielded null result (Scratch 42.8% vs Finetune 42.4%); full-labels blocked SSL gain.
    - DAMS-GCT comparison **(CLOSED)**: Evaluated at 42.34% natively across all 20 subjects. Solidifies finding that isolated evaluations constrain accuracy below 55% regardless of model complexity. Null result.
 4. **W4 (done, 9 Jul 2026):** CPU inference demo with MC-Dropout calibrated confidence built (Streamlit app + HPC checkpoint export utility `export_checkpoint.py`). Both MAET and DAMS-GCT supported.
-5. **W5:** codebase consolidation (de-duplicate the 3 MAET/train_maet.py copies), commit the
-   investigation code, reproducibility hygiene.
-6. **W6:** dissertation write-up (runs in parallel from week 2) — hypothesis, research
+5. **W5 (done, 9 Jul 2026):** codebase consolidated. Single canonical eval source of truth mapped sequentially in `REPRODUCE.md` including a robust offline pre-test in `verify_install.py`.
+6. **W6 (Next step):** dissertation write-up (runs in parallel from week 2) — hypothesis, research
    question, contributions summary, and the leakage finding as the lead contribution.
 
 ---

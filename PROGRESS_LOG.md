@@ -421,3 +421,9 @@ Evaluated the DAMS-GCT architecture using a custom adapter wrapping the native c
 - **Uncertainty:** Rather than retraining with a specialized evidential loss, we opted for **MC-Dropout** (`src/inference/mc_dropout.py`) exploiting the pre-existing dropout layers (`p=0.1` in MAET, `p=0.3` in DAMS-GCT) to extract calibrated predictive entropy and epistemic uncertainty dynamically at inference.
 - **Data Persistence:** Discovered that the original framework literally NEVER saved model checkpoints or Z-score normalization arrays during execution—only keeping temporal variables that were `os.unlink()`'d post-evaluation. Scripted a bespoke HPC extractor (`experiments/w4_inference_demo/export_checkpoint.py` with `scripts/w4_export_checkpoint.slurm` & `sync_from_hpc.sh`) mapped explicitly to the `paper_like` protocol to generate demo artifacts matching the baseline exactly.
 - **Calibration reporting:** Built `experiments/w4_inference_demo/check_calibration.py` to evaluate the Expected Calibration Error (ECE) and produce reliability diagrams locally after HPC artifact retrieval.
+
+## 9 Jul 2026 — W5 Codebase Consolidation
+
+- **Archival:** Officially archived the disjoint `path_a_labram` (deleted) and `path_b_pretraining` instances, abstracting them onto a singular root pipeline.
+- **Reproducibility documentation:** Documented the exact execution sequence to regenerate Findings 1-4 via a distinct `REPRODUCE.md` markdown guide.
+- **Local Environment Verification:** Bootstrapped `verify_install.py` to allow the environment framework to be evaluated locally via synthetic node evaluation without requiring the remote SEED-VII data bindings to succeed.
