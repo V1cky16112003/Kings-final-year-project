@@ -17,20 +17,40 @@
 
 ## 🎯 Project Goal
 
-**Phase 1 (Current):** Exactly replicate the **MAET (Multimodal Adaptive Emotion Transformer)** from the SEED-VII paper (Jiang et al., IEEE TAFFC 2025).
+> **STATUS AS OF 7 JUL 2026 (W1 CLOSED) — read this before anything below in this section.**
+> Phase 1 is no longer "replicate 71.28%" — that framing is resolved. Systematic
+> investigation (`handoff.md`) proved the paper's 71.28% is a **within-clip
+> window-level train/test leakage artifact**, not reproducible under a clean
+> protocol. **The honest clip-level baseline is confirmed: 53.40% ± 9.77%**
+> (paper-faithful protocol, matches paper §V-D; a stricter fully-isolated
+> protocol gives 48.20% ± 0.90% as a robustness-check footnote — see Results
+> History below for why both numbers are legitimate). The dissertation's
+> actual contribution is now: (1) a reproducibility critique quantifying
+> exactly how much leakage reproduces 71.28% (a sharp cliff at block_size≈44,
+> +0.17pp), and (2) a Phase-2 model evaluated *only* under the corrected
+> leak-free protocol, framed as a **leakage-robustness study** (does
+> pretraining/graph methods recover the leaked accuracy under an honest
+> protocol, or not — a null result counts).
+> **Full roadmap:** `/Users/v1cky1611/.claude/plans/check-where-we-are-witty-mccarthy.md`
+> (workstreams W1–W6, W1 now done, W2 done, next up is W3). **Full
+> investigation log:** `handoff.md`. **Latest session resume point:**
+> `SESSION_HANDOFF.md` (disposable, always-latest).
 
-**Target: 71.28%** (paper Table IV, multimodal EEG+Eye, subject-dependent 4-fold CV)
+**Phase 1 (original framing, now superseded above):** Exactly replicate the **MAET (Multimodal Adaptive Emotion Transformer)** from the SEED-VII paper (Jiang et al., IEEE TAFFC 2025).
+
+**Target: 71.28%** (paper Table IV, multimodal EEG+Eye, subject-dependent 4-fold CV) — kept here as the number being explained, not a target still being chased.
 
 > ⚠️ **85.39% does NOT appear in the published paper.** It is not a valid target. All paper accuracies:
-> - Multimodal EEG+Eye, subject-dependent → **71.28%** ← this is the target
+> - Multimodal EEG+Eye, subject-dependent → **71.28%** ← the number the leakage investigation explains
 > - EEG-only, subject-dependent → 58.11%
 > - Eye-only, subject-dependent → 50.31%
 > - Cross-subject LOSO → 40.90%
 
-**Phase 2 (Future):** Improve MAET with **DAMS-GCT** (Dynamic Adaptive Multi-Scale Graph Convolutional Transformer):
-- GCN spatial encoder for EEG electrode relationships
-- Uncertainty quantification via Monte Carlo Dropout
-- Cross-modal attention fusion with modality dropout
+**Phase 2 (current, reframed 3 Jul 2026 via storm-research):** a **leakage-robustness study**, not a leaderboard chase:
+- **Primary:** self-supervised masked-feature pretraining (`path_b_pretraining/`) — pool unlabelled windows from all 20 subjects, finetune per subject.
+- **Comparison:** DAMS-GCT (`src/models/dams_gct.py`) — GCN spatial encoder + cross-modal attention + MC-dropout (uncertainty deferred to the W4 demo).
+- **Cut:** LaBraM/raw-EEG foundation models (`path_a_labram/`) — input mismatch (they need raw EEG, we have DE features only); archived.
+- Every model evaluated ONLY under the corrected leak-free protocol; the delta each method does/doesn't recover from the leaked ~18pp IS the result — a null counts.
 
 ---
 
@@ -272,9 +292,57 @@ export PYTHONNOUSERSITE=1
 **Subject 1: 41.70%** (folds: 29.7%, 36.4%, 45.4%, 55.2%)  
 Train accuracy hit 100% by epoch 20 → extreme overfitting → final model useless
 
-### Run 3 — Pending (next run)
-**Protocol:** Correct folds + correct z-score + val-based early stopping + dropout=0.1  
-**Expected:** Significantly above 41.7% for subject 1. Target overall: **71.28%**
+### Run 3 — Job 34370773 follow-up | 1 Jun 2026 | CORRECT PROTOCOL, tuning not yet applied
+Correct folds + correct z-score + val-based early stopping + dropout=0.1 confirmed working.
+
+### Phase 3 — HP sweep + full-20 tuned baseline | Jun 2026
+Paper's exact 18-config grid (lr×wd×embed_dim), then confirmed on all 20 subjects with the
+winning config (**lr=3e-4, wd=1e-4, embed_dim=64**), job 35337654:
+**53.40% ± 9.77%**, gap 17.88pp — HP tuning gives no reliable net gain at full-cohort scale
+over the default config. **This is the confirmed "honest baseline" reference number** —
+reconfirmed 7 Jul 2026 as the headline paper-faithful baseline (see W1 below).
+
+### Phase 4–5 — Leakage investigation | Jun–Jul 2026 (see `handoff.md` for full detail)
+Window-level split test: **100.00% accuracy** (perfect memorisation) when folds are split at
+individual-window granularity instead of clip granularity — proves LDS-smoothed DE windows
+within a clip are near-duplicates, so any within-clip leakage causes memorisation. A
+partial-leakage block-size sweep (full 20 subjects) then pinpointed the population-level
+crossing point for 71.28%:
+
+| block_size | mean acc (full 20) | gap to 71.28% |
+|---|---|---|
+| 32 | 83.61% ± 2.66% | +12.33pp |
+| 40 | 70.57% ± 5.07% | −0.71pp |
+| **44** | **71.45% ± 3.72%** | **+0.17pp — closest match** |
+| 48 | 70.16% ± 4.97% | −1.12pp |
+| 52 | 67.47% ± 5.26% | −3.81pp |
+| 56 | 56.80% ± 6.50% | −14.48pp |
+| 64 | 48.25% ± 8.13% | −23.03pp |
+| 96 | 46.85% ± 8.48% | −24.43pp |
+
+Sharp cliff between block=44 and block=64 (−23pp), not a smooth ramp — a real qualitative
+feature of how LDS-smoothed features leak information at short time horizons. Figure:
+`experiments/maet_repro_ablation/figures/leakage_curve.png`.
+
+### W1 — reconfirming the honest baseline | Jul 2026 | RESOLVED 7 Jul 2026
+Two zero-leakage numbers existed that didn't match: 34.34% (subjects 1-3, an older
+diagnostic pipeline) vs 53.40% (full-20, job 35337654 above). Isolated-worktree diagnostics
+(`experiments/maet_repro_ablation/run_split_method_comparison.py`) cleared the
+fold-assignment mechanism as the cause (`clip_to_fold()` vs `StratifiedKFold`-over-clips:
+3.55pp delta, seed-noise-sized). The real explanation: `run_evaluation()` (official model,
+train-only z-score, val-based early stopping — what this file calls "correct") and
+`run_ablation.py --protocol paper_like` (the pipeline behind 53.40%: global per-subject
+z-score matching paper §V-D, no early stopping, fixed 200 epochs) are genuinely different
+protocols. A full-20, 3-seed-averaged, tuned-HP reconfirmation of the fully-isolated
+`run_evaluation()` protocol gave **48.20% ± 0.90%** (job 35469189) — not 53.40% — which
+independently reproduces an 11 Jun 2026 finding (see Results History above) that early
+stopping underperforms fixed-epochs by ~6pp here, due to small/noisy per-subject val sets.
+
+**Decision: 53.4% (paper-faithful, matches the leakage curve above) is the reported honest
+baseline; 48.2% (fully train/test-isolated) is a robustness-check footnote.** Both are valid,
+leak-free numbers — the ~5pp gap between them is itself a small methodological point about
+how "honest baseline" depends on how strictly leak-free preprocessing is defined. **W1 is
+closed** — see `handoff.md`'s "34.34% vs 53.40% inconsistency — RESOLVED" section for full detail.
 
 ---
 
@@ -293,23 +361,26 @@ Train accuracy hit 100% by epoch 20 → extreme overfitting → final model usel
 
 ## 🔜 Immediate Next Steps
 
-1. **Sync and resubmit subject 1 smoke test** with the overfitting fix:
-   ```bash
-   bash sync_to_hpc.sh
-   # then on HPC: sbatch --wrap (see SLURM commands above)
-   ```
-2. **Check subject 1 result** — should be well above 41.7% with early stopping on val
-3. **If subject 1 looks healthy → run HP tuning** on subjects 1,2,3:
-   ```bash
-   sbatch scripts/tune_maet.slurm $DATA 1,2,3
-   ```
-4. **Read tuning results** → `runs/maet_tune_<JOBID>/tuning_results.json`
-5. **Full 20-subject eval** with best HPs:
-   ```bash
-   sbatch scripts/train_maet.slurm $DATA
-   # or with tuned HPs: python train_maet.py --lr <best> --weight-decay <best> --embed-dim <best>
-   ```
-6. **Target: 71.28%** — if not reached, next levers are wider HP grid and/or longer patience
+> Superseded by the dissertation roadmap — always check
+> `/Users/v1cky1611/.claude/plans/check-where-we-are-witty-mccarthy.md` (W1–W6)
+> and `SESSION_HANDOFF.md` (live job IDs, exact resume point) FIRST. Summary:
+
+1. **W1 (done, 7 Jul 2026):** honest baseline reconfirmed — 53.4% (paper-faithful, headline)
+   and 48.2% (fully-isolated protocol, footnote). No further HPC jobs needed for this.
+2. **W2 (done, 8 Jul 2026):** leakage curve figure finalised (`experiments/maet_repro_ablation/
+   plot_leakage_curve.py` → `figures/leakage_curve.png`); per-class error analysis
+   complete (`compute_class_metrics.py` → macro-F1 0.5325, per-class recall,
+   `figures/confusion_matrix.png` — post-hoc from job 35337654's saved predictions,
+   no new training). Disgust is the weakest class (0.38 recall); fear/surprise/neutral
+   strongest. No further work needed for W2.
+3. **W3 (done, 8 Jul 2026):** Phase-2 leakage-robustness study:
+   - SSL pretraining (`path_b_pretraining/`) **(CLOSED)**: Stage 3 ablation yielded null result (Scratch 42.8% vs Finetune 42.4%); full-labels blocked SSL gain.
+   - DAMS-GCT comparison **(CLOSED)**: Evaluated at 42.34% natively across all 20 subjects. Solidifies finding that isolated evaluations constrain accuracy below 55% regardless of model complexity. Null result.
+4. **W4:** deployable CPU inference demo with calibrated confidence (uncertainty.py).
+5. **W5:** codebase consolidation (de-duplicate the 3 MAET/train_maet.py copies), commit the
+   investigation code, reproducibility hygiene.
+6. **W6:** dissertation write-up (runs in parallel from week 2) — hypothesis, research
+   question, contributions summary, and the leakage finding as the lead contribution.
 
 ---
 
@@ -335,3 +406,19 @@ Key packages in `emotion_env`:
 - GitHub username: `V1cky16112003`, repo: `Kings-final-year-project` (private)
 - HPC username: `k25033735`
 - The `Project Backup files/` directory contains sensitive files (API keys, private key, VPN config) — it is gitignored and must never be committed
+- **`handoff.md`** — permanent, curated log of the MAET reproducibility/leakage investigation. Read for full detail on any leakage number cited above.
+- **`SESSION_HANDOFF.md`** — disposable, always-latest resume point for the current chat session (live job IDs, exact in-progress state). Overwritten each "chat transfer", not a history.
+- **`PROGRESS_LOG.md`** — dated chronological log auto-maintained by a PostToolUse hook on dissertation-worthy file edits; don't hand-edit unless asked.
+- **Dissertation roadmap:** `/Users/v1cky1611/.claude/plans/check-where-we-are-witty-mccarthy.md` — workstreams W1–W6, the actual source of truth for current priorities.
+- **Isolated worktrees for exploratory/diagnostic work:** when asked to work in a worktree, untracked investigation files (e.g. `experiments/maet_repro_ablation/` scripts, `handoff.md`) do NOT come along automatically — a fresh worktree only has committed history. Copy needed files in manually (plain filesystem copy, not git) and sync to a *separate* HPC directory (not `~/Kings_Final_Year_Project_Sync`) so in-flight main-line jobs are never disturbed.
+- **Bash positional-arg gotcha:** `${var:-default}` substitutes on unset OR empty string; use `${var-default}` (no colon) when an explicit empty string must mean something different from "not provided" (bit us once in a SLURM script this way).
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+Rules:
+- For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).

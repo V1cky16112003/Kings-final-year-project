@@ -50,5 +50,11 @@ env/
 # Claude Code internal
 .claude/
 
+# Auto-generated session resume point (overwritten every auto-compact, not history)
+SESSION_HANDOFF.md
+
 # Sensitive backup files (contains keys, VPN config, credentials)
 Project Backup files/
+
+# Graphify-generated knowledge graph (regenerable via `graphify update .`)
+graphify-out/

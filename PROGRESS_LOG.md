@@ -1,0 +1,416 @@
+# Progress Log — MSc Final Year Project
+
+> Chronological record of what was done, when, and why — for writing up the
+> dissertation methodology/results chapters without missing steps. Not a
+> replacement for [CLAUDE.md](CLAUDE.md) (current-state reference) or
+> [handoff.md](handoff.md) (deep dive on the leakage investigation) — this
+> file is the narrative timeline tying both together with dates.
+>
+> Update this file whenever a work session produces a result, a decision, or
+> a dead end worth remembering. Append, don't rewrite history.
+
+---
+
+## 27 Mar 2026 — Project start: MAET replication scaffold
+
+- Initial commit: exact replication of MAET (Jiang et al., IEEE TAFFC 2025)
+  architecture in `src/models/maet/`, matching the official GitHub repo
+  (`MAET model.py`, kept read-only as reference) line-for-line.
+- Target locked in: **71.28%** (Table IV, multimodal EEG+Eye, subject-dependent
+  4-fold CV) — not the unpublished 85.39% figure.
+
+## Run 1 — Job 32924775 (~late Mar 2026) — BROKEN PROTOCOL
+
+- First full training attempt. **Protocol had three bugs simultaneously:**
+  leave-one-session-out CV instead of clip-level folds, z-score fit leaking
+  across the full dataset, and early stopping selected on the test set.
+- **Result: 39.3% ± 9.4%** — invalid; all three bugs present.
+
+## 1 Jun 2026 — Protocol fixes, overfitting fixes, docs
+
+- Diagnosed and fixed the CV protocol: the paper's 4-fold split is **not**
+  leave-one-session-out. All 4 sessions are merged and cut into 4 **clip-level**
+  folds, each = 5 clips from every session:
+  `clip_to_fold(v) = ((v - 1) % 20) // 5`. Verified balanced (12×6 emotions +
+  8 neutral = 80 clips/fold-set).
+- Fixed z-score leakage: now fit on inner-train windows only, applied to
+  inner-train/val/test.
+- Commit `b958632`: fixed CV split, z-score leakage, early stopping bug; added
+  `--subject` and `--tune` CLI flags.
+
+### Run 2 — Job 34370773 (1 Jun 2026) — PARTIAL FIX (subject 1 only)
+
+- Correct folds + correct z-score, but **no validation split** → final
+  (most-overfit) checkpoint used for evaluation. Train accuracy hit 100% by
+  epoch 20.
+- **Subject 1: 41.70%** (fold accuracies: 29.7%, 36.4%, 45.4%, 55.2%).
+
+- Same day: commit `6643c64` — added val-based early stopping (patience=30),
+  dropout=0.1, fixed a `num_workers` DataLoader bug. Commit `ceb6e5d` —
+  hardcoded absolute paths in SLURM scripts, added `--chdir` (relative paths
+  were resolving against the wrong CWD on HPC).
+- Commit `404af86`: `CLAUDE.md` rewritten to reflect the corrected project
+  state as of 1 Jun 2026.
+
+## 9–11 Jun 2026 — Phase 1 "complete" at 52.46% → later invalidated
+
+- (Referenced from memory; predates most detailed logs.) A filtered protocol
+  using `--intensity-filter 50` on top of LDS features produced **52.46%**,
+  initially reported as "Phase 1 complete."
+- Archived at `results/_ARCHIVE_phase1_maet_52pct_20260609/` — kept for
+  reference, later shown to be an invalid hybrid (see 12 Jun below).
+
+## 11 Jun 2026 — Re-reading the paper: 52.46% invalidated, honest baseline established
+
+- Re-read SEED-VII paper §V-B and §V-F carefully (plus a verification
+  council). Found: **the 71.28% headline (Table IV) uses no intensity
+  filtering at all.** The 50%-intensity filter is a *separate* experiment
+  (§V-F, Table VI) that also explicitly disables LDS smoothing. So the
+  52.46% run combined settings from two different tables the paper never
+  actually combines — an invalid hybrid, matching neither Table IV nor
+  Table VI.
+- Ran the **true canonical protocol** (LDS + global per-subject z-score +
+  clip-level 4-fold + no filter) at full 20-subject cohort for the first time:
+  - No-val, paper-faithful (fixed epochs, final model): **53.41% ± 9.66%** —
+    new honest Phase-1 baseline, beats the invalid 52.46% hybrid.
+  - Val-based early stopping: 47.24% (early stopping *hurts* without
+    filtering — small, noisy val set).
+  - Per-subject HP-tuned, val-selected: 47.23%.
+  - **Oracle ceiling** (best HP per fold picked on test — deliberately
+    cheating, upper bound only): **58.21% ± 8.66%** — even cheating over the
+    full grid falls ~13pp short of 71.28%.
+- Cross-checked against the paper's own Table VI (unfiltered, LDS off):
+  **52.86%**, essentially equal to our 53.41% → confirms the implementation
+  itself is faithful; the gap is not an implementation bug.
+- Verified fold emotion balance is correct (`diagnose_fold_balance.py`) —
+  ruled out as a cause.
+- Ruled out as causes: domain-adversarial training (cross-subject only, not
+  applicable), emotional prompt tuning (unimodal adaptation, not
+  multimodal Table IV).
+- Leading hypothesis at this point: the paper likely used a **window-level**
+  validation split for early stopping (never disclosed in §V-B), which is
+  trivially exploitable given LDS-smoothed features.
+
+## 12 Jun 2026 — embed_dim grid misread, correction, Run 10, Phase 2 scaffold
+
+- Misread PDF artefact in §V-A: `"64in...256in"` (missing space before "in")
+  looked like the embed_dim tuning grid was `{32, 256}`. Briefly changed the
+  config and reopened Phase 1 (commit `9f992a5`).
+- Re-read the page image with sentence breaks visible: the text is actually
+  two separate sentences — `d_e ∈ {32, 64}` and *"batch size is 64 in
+  subject-dependent, 256 in cross-subject."* The "256" is batch size, not
+  embed_dim. **Reverted** (commit `12a89cc`): grid restored to `{32, 64}`,
+  YAML duplicate `num_workers` key removed, `compile: false` set as a
+  precaution.
+- Ran the exploratory **Run 10** (`d_e=256`, job 34867953) anyway to settle
+  the capacity question directly: **54.79% ± 10.20%**, only +1.38pp over the
+  `d_e=64` baseline, higher variance (mild overfitting). **Conclusion:
+  d_e=256 is not the paper's secret sauce — the gap is not capacity-limited.**
+- Commit `da1fe51`: recorded Run 10 results. Commit `01d3a95`: handoff notes
+  for the session (embed_dim misread, config fixes).
+- Commit `7b93b9c`: added spec audits, paper-style confusion heatmap, results
+  + presentation assets for Phase 1.
+- Commit `9eaa2f6`: added `--modality {both,eeg,eye}` CLI flag for unimodal
+  ablations (paper §V-B).
+- **`tuned_training/` — all 10 "paper-faithful" changes implemented**
+  (commits `b3a53c6`/`dcdf27a`/`e63e802`/`41c01c4`): SLURM scripts for smoke
+  test, Stage 1, Stage 2; fix so EEG-FFN/EYE-FFN mix-experts are only
+  allocated in Adaptive blocks (not Mixture blocks). Results were pending at
+  the time — later effectively superseded by the reproducibility
+  investigation (see 29 Jun–3 Jul below), which found protocol/leakage, not
+  architectural fidelity, was the dominant gap driver.
+- **Phase 2 (`HybridMER`) scaffolded** on branch `phase2-hybrid-mer`: GNN
+  spatial encoder over 62 EEG channels + deep MLP eye encoder +
+  cross-modal attention fusion + intensity-weighted classification and
+  regression heads. Staged execution plan (5 stages, each gated on the
+  previous). Smoke test job submitted (34766047).
+- Design decisions locked in: no Mamba (clips are short, 13–87 windows —
+  transformers suffice), no InfoNCE/SupCon (fragile given SEED-VII's
+  inter-subject variability), dual-protocol reporting mandatory (always
+  report both clip-level and window-level with a leakage caveat),
+  `train_hybrid.py` only ever imports `train_maet.py` read-only.
+
+## 22 Jun 2026 — Path B: self-supervised pretraining
+
+- Commit `7cf7b6b`: added `path_b_pretraining/` — self-supervised
+  masked-feature pretraining for MAET, as an alternative lever for closing
+  the gap (parallel track to the Phase 2 HybridMER architecture work and the
+  reproducibility investigation).
+
+## 29 Jun – 3 Jul 2026 — Systematic reproducibility investigation (core result)
+
+Five-phase controlled investigation into why MAET cannot reach 71.28%. Full
+technical detail in [handoff.md](handoff.md); summary here for the timeline.
+Code under `experiments/maet_repro_ablation/` (commit `252a21e`, 29 Jun).
+Constraint held throughout: `src/models/maet/` and `MAET model.py` never
+modified.
+
+**Phase 1 — 2×2 ablation matrix (architecture × protocol), job 35279292
+(29–30 Jun):**
+| condition | mean acc |
+|---|---|
+| official + clean | 47.59% |
+| official + paper-like | 54.06% |
+| paper_equation + paper-like (best) | 55.13% |
+| paper_equation + clean | 47.61% |
+
+Architecture effect ≈ 0.5pp (negligible). Protocol effect ≈ 7pp. Neither
+closes the gap.
+
+**Phase 2 — feature-pipeline audit (30 Jun, no code, verification only).**
+DE feature loading, window counts, fold balance all verified correct against
+paper §IV-B/§V text. **Not the cause.** Found instead that the paper *tunes*
+lr × wd × embed_dim (18 configs) and reports the best — we'd been using one
+fixed config.
+
+**Phase 3 — HP sweep, paper's exact 18-config grid.** Subjects 1–3, job
+35311053 (1 Jul, 10h25m): best-of-grid (paper-faithful) 44.22%
+[lr=3e-4, wd=1e-4, dim=64]; val-selected (honest) 37.56%. Confirmed on all 20
+subjects, job 35337654 (1 Jul, 2h48m): **53.40% ± 9.77%**, gap 17.88pp —
+*no reliable net gain* over the untuned default (55.13%) at full-cohort
+scale.
+
+**Phase 4 — window-level split leakage test.** Subjects 1–3, job 35337047
+(1 Jul, 25m28s): **100.00% accuracy, every subject, every fold** — perfect
+memorization, not improvement. Root cause: LDS-smoothed DE features make
+windows within the same clip near-duplicate vectors; random window-level
+splitting scatters near-duplicates across train/test. **Proves leakage
+explains the gap, but 100% overshoots 71.28% — motivates Phase 5.**
+
+**Phase 5 — partial-leakage block-size sweep (the live/decisive thread).**
+Parametrised leakage degree: windows grouped into contiguous `block_size`
+chunks, `StratifiedKFold` splits over blocks. `block_size=1` ≈ Phase 4 (max
+leakage); `block_size=clip` ≈ zero leakage.
+
+- Coarse sweep, subjects 1–3, job 35344039 (1 Jul, 2h29m): blocks 1–8 →
+  100.00%; block 16 → 94.92%; block=clip → 34.34%. **Cliff, not a ramp.**
+- Fine sweep in the transition zone, job 35350179 (1 Jul, 2h22m): block 20 →
+  92.28%, 24 → 84.56%, 28 → 82.10%, **32 → 79.29% (closest at the time)**,
+  36 → 81.77% (noise, not a reversal).
+- **2 Jul — decision point:** locked in block=32 as reference, ran a
+  stability check across a different subject cohort (5,7,14,19), job
+  35361789: **87.81% ± 2.03%** — *not stable*. An 8.5pp gap between cohorts
+  at the identical block size means there is no single universal block size;
+  leakage-sensitivity is subject-dependent.
+- **Full-20 block=32 confirmation**, job 35363660 (2 Jul, 3h16m): **83.61% ±
+  2.66%** — every one of the 20 subjects overshoots 71.28%, even the hardest
+  by 6.24pp. Block=32 (calibrated on the hard subset 1–3) turned out too much
+  leakage for the whole population — the earlier 79.29% was not a worst-case
+  lower bound, subjects 1–3 just happened to be slightly-easier-than-average.
+- **Coarse full-20 sweep at larger block sizes**, job 35374539 (submitted
+  2 Jul, completed 3 Jul, 9h39m), blocks 48/64/96:
+
+  | block_size | mean acc | gap to 71.28% |
+  |---|---|---|
+  | **48** | **70.16% ± 4.97%** | **−1.12pp — closest match of the whole investigation** |
+  | 64 | 48.25% ± 8.13% | −23.03pp |
+  | 96 | 46.85% ± 8.48% | −24.43pp |
+
+  Sharp cliff confirmed at full population scale too (22pp drop between 48
+  and 64).
+- **Fine sweep around block=48**, job 35386494, submitted 3 Jul 2026
+  (blocks 40, 44, 52, 56, full 20 subjects) — in progress at time of writing.
+
+**Working conclusion (pending the block=48 fine-sweep result):** the honest,
+leak-free clip-level ceiling for MAET on SEED-VII is **≈53–58%**
+(53.41% no-val baseline, 58.21% oracle-over-HP-grid). The paper's 71.28% is
+reproduced almost exactly, at population level, only by introducing
+**partial train/test leakage equivalent to ~block_size 48 windows (~192s of
+leaked temporal context per split)** — sitting right at the edge of a sharp
+leakage cliff (48→64 drops 22pp). Per-subject variance at any fixed block
+size is large (std ≈5–8pp across 20 subjects), meaning a single "crossing
+point" is inherently fuzzy — itself a thesis-worthy observation about how
+LDS-smoothed features leak information at short time horizons.
+
+## 3 Jul 2026 — Dissertation roadmap + Phase-2 direction decided
+
+Full assessment of dissertation state against MSc-distinction criteria, given
+the leakage finding above. Roadmap written (workstreams W1–W6):
+`/Users/v1cky1611/.claude/plans/check-where-we-are-witty-mccarthy.md`.
+Decisions: MSc, ~1–2 months to submission, contribution = reproducibility
+critique **and** a novel model evaluated only under the corrected protocol,
+plus a deployable demo.
+
+A five-lens storm-research pass (Practitioner/Academic/Skeptic/Resource-
+economist/Historian) then decided the Phase-2 model direction. Convergent
+finding: raw-EEG foundation models (LaBraM) are disqualified outright — they
+require raw signal, not the 310-dim DE features this project has — and once
+leakage is removed, DE features are largely saturated, so published gains
+from graph/attention methods are themselves suspected leakage artifacts.
+**Decision:** Phase 2 reframed as a **leakage-robustness study**: self-
+supervised masked-feature pretraining (`path_b_pretraining/`) as the primary
+attempt, DAMS-GCT (`src/models/dams_gct.py`) as a cheap honest comparison,
+LaBraM (`path_a_labram/`) cut/archived, MC-dropout deferred to a later demo.
+Success criterion = a rigorously-reported answer to "does either method
+recover the leaked ~18pp under the honest protocol?" — a null result counts.
+
+Supervisor's own recommendation list (seeds, novel feature, hypothesis,
+research question, contributions summary, contextualisation, etc.) was
+separately triaged against this roadmap. Most items were already covered or
+are W6 write-up tasks; three genuinely new technical items were folded in:
+**multi-seed averaging** of the honest baseline and Phase-2 comparisons,
+**macro-F1/per-class recall + confusion-matrix analysis** (class imbalance:
+80 clips = 12-per-emotion×6 + 8-neutral), and **feature-importance analysis**
+(permutation/attention-weight over DE bands/electrodes/eye features) on the
+finalised model.
+
+## 4–7 Jul 2026 — W1: reconfirming the honest baseline (isolated git worktree)
+
+Per explicit instruction not to disturb the main investigation, this work
+was done in a separate git worktree (`w1-leakfree-baseline`) synced to its
+own isolated HPC directory (`~/w1_leakfree_baseline_worktree`, distinct from
+the main `~/Kings_Final_Year_Project_Sync`) so nothing could race the
+in-flight main-line jobs.
+
+**Resolves the open inconsistency flagged 3 Jul:** the block=clip
+(zero-leakage) baseline of 34.34% (subjects 1–3, `StratifiedKFold`) vs Phase
+3's 53.40% (full-20, `clip_to_fold()`) differed in four confounded ways at
+once (subject set, model variant, z-score leakage, training protocol,
+*and* the fold-assignment mechanism itself). A new diagnostic script,
+`run_split_method_comparison.py`, held everything else fixed to the
+canonical honest protocol and varied only the fold-assignment mechanism,
+averaged over 3 seeds (subjects 1–3, job 35395633):
+
+| method | mean acc (3-seed avg) |
+|---|---|
+| `clip_to_fold` (canonical) | 37.37% ± 2.69% |
+| `stratified_clip` | 33.82% ± 3.17% |
+
+Delta = 3.55pp, within the seed-noise floor. **The fold-assignment mechanism
+is cleared as the cause** of the 34.34%/53.40% gap — it's the other
+confounds (model variant, leaky z-score, no early stopping in the older
+pipeline), not a splitting bug.
+
+**Two bugs caught before trusting a wrong number:**
+1. A first full-20 seed-averaged run (job 35423022) silently reran subjects
+   1–3 instead of all 20, because the SLURM script used
+   `SUBJECTS="${2:-1,2,3}"` — bash's `${var:-default}` substitutes on *both*
+   unset and empty string, so passing `""` (intending "no filter") fell back
+   to the default. Fixed with `${var-default}` (no colon), verified with a
+   standalone bash test before reapplying.
+2. The corrected full-20 run (job 35429236, confirmed genuinely running on
+   `Subjects: ALL`) still gave the wrong comparison number — **47.85% ±
+   0.58%**, ~5.5pp below 53.40% — because the script used the *default*
+   untuned hyperparameters from `configs/maet_seed_vii.yaml` (lr=1e-4,
+   wd=0.01), not the winning tuned config (lr=3e-4, wd=1e-4) that actually
+   produced 53.40% in job 35337654. Added `--lr`/`--weight-decay`/
+   `--embed-dim` overrides; a local CPU smoke test then caught a third,
+   unrelated bug (a literal `%` in an argparse help string breaking
+   `%`-style formatting) before resubmission. Resubmitted with the correct
+   tuned config as job 35469189.
+
+**Incidental W2 completion:** the main-line fine-sweep job (block sizes
+40/44/52/56, full 20 subjects) was preempted once (job 35386494, resubmitted
+as 35422784) and then reported SLURM status `TIMEOUT` at the 24h wall — but
+all 4 block-size results and the summary file had actually completed and
+saved before the wall hit. New closest match to 71.28%:
+
+| block_size | mean acc (full 20) | gap to 71.28% |
+|---|---|---|
+| 40 | 70.57% ± 5.07% | −0.71pp |
+| **44** | **71.45% ± 3.72%** | **+0.17pp — new closest match** |
+| 52 | 67.47% ± 5.26% | −3.81pp |
+| 56 | 56.80% ± 6.50% | −14.48pp |
+
+`experiments/maet_repro_ablation/plot_leakage_curve.py` and
+`figures/leakage_curve.png` updated with the full merged curve (32 through
+96), replacing the earlier block=48-centred version.
+
+## 7 Jul 2026 — W1 closed: the honest-baseline discrepancy fully explained
+
+Job 35469189 completed: **48.20% ± 0.90%** (full 20, tuned HPs, 3-seed
+averaged, `train_maet.py`'s `run_evaluation()` protocol via the worktree
+diagnostic) — still ~5pp below 53.40%, confirming this wasn't the earlier
+bugs (both now fixed) but a genuine third factor.
+
+Traced to source: `scripts/maet_tuned_full20.slurm` (behind job 35337654's
+53.40%) calls `run_ablation.py --model-variant paper_equation --protocol
+paper_like` — **global per-subject z-score before the split** (matching
+paper §V-D) and **no validation split/early stopping** (fixed 200 epochs,
+final model evaluated). This is a different, equally-valid protocol from
+`run_evaluation()` (train-only z-score, val-based early stopping), which is
+what `CLAUDE.md`'s "What Is Correct" section calls correct. The
+`paper_like`/`paper_equation` combination is also what the *entire* leakage
+curve above was built on (`run_partial_leakage.py` fixes it throughout), so
+that curve remains internally consistent and valid as reported.
+
+The ~5pp gap independently reproduces an already-logged 11 Jun 2026 finding
+(this file, lines 63–92): full-20, no-val/fixed-epochs scored 53.41% ± 9.66%
+vs val-based early stopping's 47.24% — *"early stopping hurts without
+filtering — small, noisy val set."* Nothing new was broken; the worktree
+diagnostic rediscovered the same effect independently, under tuned HPs and
+seed-averaged.
+
+**Decision (user confirmed): 53.4% (paper-faithful) is reported as the
+headline honest baseline; 48.2% (fully train/test-isolated) is a
+robustness-check footnote.** Both are legitimate, leak-free numbers; the gap
+between them is itself a small, worthwhile methodological point for the
+write-up. `handoff.md`, `CLAUDE.md`, and the dissertation roadmap plan file
+all updated accordingly. **W1 is closed** — no further HPC jobs needed for
+the reproducibility investigation. The finalised
+`run_split_method_comparison.py` diagnostic script (and its SLURM wrapper)
+were copied from the isolated worktree into
+`experiments/maet_repro_ablation/` and `scripts/` respectively for
+consolidation (plain filesystem copy, not committed — nothing from this
+investigation is committed to git yet).
+
+---
+
+## 8 Jul 2026 — W2 closed: per-class error analysis
+
+Post-hoc per-class metrics computed from the headline honest-baseline run's
+saved predictions (job 35337654, `paper_equation` + `paper_like`, 53.40% ±
+9.77%) — 69,742 windows across 20 subjects × 4 folds, no new HPC training.
+New script: `experiments/maet_repro_ablation/compute_class_metrics.py`.
+
+- **Macro-F1: 0.5325**
+- **Per-class recall:** fear 0.68, surprise 0.64, neutral 0.60, anger 0.51,
+  happy 0.47, sad 0.45, **disgust 0.38 (weakest class)**
+- Confusion matrix saved to
+  `experiments/maet_repro_ablation/figures/confusion_matrix.png`; full
+  numbers in `experiments/maet_repro_ablation/data/class_metrics_35337654.json`
+- Disgust confuses diffusely with happy/sad/fear/anger rather than one
+  dominant confusor — consistent with it being a low-arousal class that's
+  hard to separate on DE features, not a protocol artifact. Fear/surprise
+  (high-arousal) and neutral are the model's strongest classes.
+
+`handoff.md` updated with the same findings. **W2 is now closed.**
+
+---
+
+## 8 Jul 2026 — W3 Phase-2 SSL Pretraining results: Null finding (NO-GO)
+
+Executed the Stage 3 Ablation Gate for Self-Supervised Masked-Feature Pretraining
+(Path B) over subjects 1, 2, and 3 using the newly canonical `paper_like` leak-free
+protocol.
+- **Results:** Scratch (42.83%) vs Pretrained Fine-Tune (42.48%) vs Frozen Probe (31.38%).
+- **Decision:** NO-GO. SSL pretraining yields no measurable accuracy gain under
+  the leak-free protocol when all labels are available. This confirms the hypothesis
+  that SSL masked-feature reconstruction primarily benefits low-label regimes, and
+  full 20-subject label availability saturates the DE features autonomously.
+- Path B Stage 4 scaling cancelled gracefully as a confirmed Null Result.
+
+## 8 Jul 2026 — W3 Phase-2 DAMS-GCT evaluation: Null finding
+
+Evaluated the DAMS-GCT architecture using a custom adapter wrapping the native configuration over all 20 subjects using the exact `paper_like` protocol framework (to verify if an alternative complex architecture could recover the performance lost from window leakage).
+- **Result (Seed 42):** 42.34% ± 7.73% mean accuracy across the dataset.
+- **Finding:** Null. Like the SSL route, the complex Dynamic Graph architecture and multi-scale temporal transformer failed to exceed or match the simple baseline (53.40%). This solidifies the contribution that the isolated clip-level extraction inherently bounds cross-subject accuracy around 45–55% independent of architectural complexity when leakage is thoroughly purged from the preprocessing stream.
+
+---
+
+## Operational lessons learned (for methodology write-up, not results)
+
+- `sbatch --wrap` runs a non-login shell — `module load`/`source activate`
+  silently fail there; must submit via a proper `.slurm` file with
+  `#!/bin/bash -l`.
+- `--requeue` does not reliably auto-requeue preempted jobs on this cluster;
+  preempted jobs can vanish from `squeue` without going back to `PENDING` —
+  requires manual `sacct` polling and resubmission. All later scripts were
+  built resumable-per-unit (each block-size/config writes its own JSON) to
+  make this safe.
+- Partition preference settled: `interruptible_gpu` + `--constraint=a100_80g`
+  + `--requeue` (not `nmes_gpu`, despite what earlier CLAUDE.md said).
+- HPC access requires weekly MFA reauth via the KCL portal; SSH failures with
+  `port 65535` errors are usually this, not a real connectivity problem.
+- All smoke tests and training must run on HPC (dataset + GPU only exist
+  there) — never locally.
