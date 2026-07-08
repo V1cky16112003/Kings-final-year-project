@@ -44,15 +44,12 @@ ssh k25033735@hpc.create.kcl.ac.uk
 cd ~/Kings_Final_Year_Project_Sync/path_b_pretraining
 DATA=/scratch/prj/inf_emotion_recognition/DataSet/SEED-VII
 
-# Stage 2 — smoke pretrain on 3 subjects, few epochs (sanity that data + loop run):
-sbatch --job-name=pre_smoke --partition=interruptible_gpu --constraint=a100_80g --requeue \
-       --gres=gpu:1 --cpus-per-task=4 --mem=32G --time=01:00:00 \
-       --chdir=$HOME/Kings_Final_Year_Project_Sync/path_b_pretraining \
-       --output=logs/pre_smoke_%j.out --error=logs/pre_smoke_%j.err \
-       --wrap="source activate emotion_env && export PYTHONNOUSERSITE=1 && \
-               python pretrain_maet.py --config configs/pretrain_seed_vii.yaml \
-               --data-dir $DATA --subject 1,2,3 --epochs 5 --device cuda \
-               --output-dir runs/pre_smoke"
+# Stage 2 — smoke pretrain on 3 subjects, few epochs (sanity that data + loop run).
+# Use the SLURM script (it is '#!/bin/bash -l', so `source activate` works); extra
+# args after $DATA pass straight through to pretrain_maet.py.
+# NOTE: do NOT use `sbatch --wrap="source activate ..."` — --wrap runs under /bin/sh
+# (dash) where `source` is undefined (exit 127).
+sbatch scripts/pretrain_maet.slurm $DATA --subject 1,2,3 --epochs 5
 
 # Stage 3 — full pretrain on all 20 subjects, then ablation gate:
 sbatch scripts/pretrain_maet.slurm $DATA           # note the printed encoder.pt path

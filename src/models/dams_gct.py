@@ -391,3 +391,172 @@ def build_dams_gct(config: dict) -> DAMSGCT:
         num_regression_dims=num_reg_dims,
         dropout=gcn_cfg.get("dropout", 0.3),
     )
+
+
+# ── SEED-VII eye-tracking bridge ──────────────────────────────────────────────
+
+class EyeFeatureEncoder(nn.Module):
+    """Encode static 33-dim eye-tracking feature vectors into embedding space.
+
+    SEED-VII eye features are per-window static vectors (not continuous time-
+    series), so PeripheralEncoder (CNN+BiLSTM) is incompatible. This simple
+    two-layer MLP projects the 33-dim vector to fusion_dim with LayerNorm.
+
+    Input:  (batch, 33)
+    Output: (batch, fusion_dim)
+    """
+
+    def __init__(self, in_dim: int = 33, hidden_dim: int = 128,
+                 fusion_dim: int = 256, dropout: float = 0.1):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(in_dim, hidden_dim),
+            nn.LayerNorm(hidden_dim),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(hidden_dim, fusion_dim),
+            nn.LayerNorm(fusion_dim),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.net(x)
+
+
+class DAMSGCTAdapter(nn.Module):
+    """Thin adapter that makes DAMS-GCT drop-in compatible with train_one_fold.
+
+    train_one_fold (root train_maet.py) calls:
+        out = model(eeg=eeg_b, eye=eye_b)
+        loss = criterion(out["logits"], lbl_b)
+
+    DAMSGCT.forward expects modality_inputs: dict{"EEG": ..., ...} and its
+    output has uncertainty sub-dicts, not a bare "logits" key.
+
+    This adapter:
+      - Reshapes EEG from (B, 310) → (B, 62, 5) for the GCN graph encoder
+      - Encodes eye (B, 33) via EyeFeatureEncoder → (B, fusion_dim)
+      - Fuses EEG embedding + eye embedding through a CrossModalAttentionFusion
+        (bypassing DAMSGCT's peripheral_encoders entirely, since those expect
+        time-series, not static vectors)
+      - Returns {"logits": (B, num_classes), "probs": (B, num_classes)} to
+        satisfy train_one_fold's contract unchanged
+
+    Parameters
+    ----------
+    num_classes : int      — 7 for SEED-VII
+    eeg_channels : int     — 62
+    eeg_bands : int        — 5 (delta/theta/alpha/beta/gamma DE)
+    eye_dim : int          — 33
+    hidden_dim : int       — GCN hidden width
+    fusion_dim : int       — shared embedding dimension for fusion
+    num_gcn_layers : int
+    num_heads : int        — attention heads (GCN + fusion)
+    dropout : float
+    """
+
+    def __init__(
+        self,
+        num_classes: int = 7,
+        eeg_channels: int = 62,
+        eeg_bands: int = 5,
+        eye_dim: int = 33,
+        hidden_dim: int = 128,
+        fusion_dim: int = 256,
+        num_gcn_layers: int = 3,
+        num_heads: int = 8,
+        dropout: float = 0.3,
+    ):
+        super().__init__()
+        self.eeg_channels = eeg_channels
+        self.eeg_bands = eeg_bands
+
+        # EEG → graph embedding
+        self.graph_encoder = DynamicGraphEncoder(
+            num_channels=eeg_channels,
+            node_feature_dim=eeg_bands,
+            hidden_dim=hidden_dim,
+            num_gcn_layers=num_gcn_layers,
+            dropout=dropout,
+            learnable_adjacency=True,
+            use_dual_attention=True,
+        )
+        self.eeg_proj = nn.Linear(hidden_dim, fusion_dim)
+
+        # Eye → static embedding
+        self.eye_encoder = EyeFeatureEncoder(
+            in_dim=eye_dim,
+            hidden_dim=hidden_dim,
+            fusion_dim=fusion_dim,
+            dropout=dropout * 0.5,
+        )
+
+        # Cross-modal fusion of the two streams
+        self.fusion = CrossModalAttentionFusion(
+            embed_dim=fusion_dim,
+            num_heads=num_heads,
+            num_modalities=2,
+            modality_dropout=0.1,
+            dropout=dropout * 0.3,
+        )
+
+        # Classification head
+        self.classifier = nn.Sequential(
+            nn.Linear(fusion_dim, fusion_dim // 2),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(fusion_dim // 2, num_classes),
+        )
+
+        total = sum(p.numel() for p in self.parameters())
+        trainable = sum(p.numel() for p in self.parameters() if p.requires_grad)
+        print(f"DAMSGCTAdapter: {total:,} params ({trainable:,} trainable)")
+
+    def forward(self, eeg: torch.Tensor, eye: torch.Tensor) -> Dict[str, torch.Tensor]:
+        """
+        Args:
+            eeg : (B, 310)  — flattened DE features (62 channels × 5 bands)
+            eye : (B, 33)   — static eye-tracking feature vector
+
+        Returns:
+            dict with "logits" (B, num_classes) and "probs" (B, num_classes)
+        """
+        B = eeg.shape[0]
+        # Reshape flat 310-dim → (B, 62, 5) graph node features
+        eeg_nodes = eeg.view(B, self.eeg_channels, self.eeg_bands)
+
+        # EEG branch: GCN → (B, hidden_dim) → (B, fusion_dim)
+        graph_out = self.graph_encoder(eeg_nodes)
+        eeg_emb = self.eeg_proj(graph_out["embedding"])   # (B, fusion_dim)
+
+        # Eye branch: MLP → (B, fusion_dim)
+        eye_emb = self.eye_encoder(eye)
+
+        # Cross-modal fusion → (B, fusion_dim)
+        fused = self.fusion([eeg_emb, eye_emb])["embedding"]
+
+        logits = self.classifier(fused)
+        return {"logits": logits, "probs": torch.softmax(logits, dim=-1)}
+
+
+def build_dams_gct_adapter(config: dict) -> "DAMSGCTAdapter":
+    """Factory function for DAMSGCTAdapter from a config dict.
+
+    Reads the same keys as build_dams_gct so both factories share one config.
+    """
+    model_cfg = config.get("model", {})
+    gcn_cfg = model_cfg.get("graph_encoder", {})
+    fusion_cfg = model_cfg.get("fusion", {})
+    dataset_cfg = config.get("dataset", {})
+    num_classes = dataset_cfg.get("num_classes", 7)
+
+    return DAMSGCTAdapter(
+        num_classes=num_classes,
+        eeg_channels=62,
+        eeg_bands=5,
+        eye_dim=33,
+        hidden_dim=gcn_cfg.get("hidden_dim", 128),
+        fusion_dim=fusion_cfg.get("embed_dim", 256),
+        num_gcn_layers=gcn_cfg.get("num_gcn_layers", 3),
+        num_heads=fusion_cfg.get("attention_heads", 8),
+        dropout=gcn_cfg.get("dropout", 0.3),
+    )

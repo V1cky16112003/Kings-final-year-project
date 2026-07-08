@@ -441,26 +441,41 @@ def fit_apply_zscore(train_eeg, train_eye, eval_eeg, eval_eye):
 # ── Evaluation (4-fold test) ────────────────────────────────────────────────
 
 def run_evaluation(subjects, config, device, output_dir, val_frac=0.2, seed=42,
-                   pretrained_encoder=None, freeze_encoder=False):
-    """Standard subject-dependent 4-fold CV with val-based early stopping.
+                   pretrained_encoder=None, freeze_encoder=False, protocol="clean"):
+    """Subject-dependent 4-fold CV.
 
-    For each (subject, fold):
-      - Split into 3 train folds + 1 test fold
-      - Carve a clip-level validation split from the train folds (val_frac of clips)
-      - Z-score: fit on inner-train only, apply to inner-train, val, and test
-      - Train with early stopping on val accuracy
-      - Report accuracy of the best-val checkpoint on the test fold
+    protocol="clean"     (default, backward-compatible):
+        - Carve clip-level val split from training folds
+        - Z-score fit on inner-train only
+        - Val-based early stopping; report best-val checkpoint on test fold
+
+    protocol="paper_like" (W3 canonical, matches the 53.40% honest baseline):
+        - Global per-subject z-score fit ONCE before the fold loop (paper §V-D)
+        - No val split, no early stopping; train full epochs, evaluate final model
+        - Canonical reference: experiments/maet_repro_ablation/run_ablation.py:130-229
+        - Use this protocol for ALL W3 phase-2 comparisons against the 53.40% baseline.
     """
     os.makedirs(output_dir, exist_ok=True)
-    all_subject_accs, per_subject = [], {}
+    all_subject_accs, per_subject, predictions = [], {}, {}
+    per_subject_folds = {}
 
     for subj in subjects:
         sid = subj["subject_id"]
-        eeg, eye, labels = subj["eeg"], subj["eye"], subj["labels"]
+        eeg_raw, eye_raw = subj["eeg"], subj["eye"]
+        labels = subj["labels"]
         folds, videos = subj["fold_ids"], subj["video_ids"]
-        logger.info(f"\n{'='*64}\nSubject {sid}\n{'='*64}")
+        logger.info(f"\n{'='*64}\nSubject {sid} | protocol={protocol}\n{'='*64}")
+
+        # ── paper_like: global z-score once per subject, before fold loop ──────
+        # Canonical reference: run_ablation.py:171-177 (global_subject norm branch)
+        if protocol == "paper_like":
+            em, es = zscore_fit(eeg_raw)
+            ym, ys = zscore_fit(eye_raw)
+            eeg_norm = (eeg_raw - em) / es
+            eye_norm = (eye_raw - ym) / ys
 
         fold_accs = []
+        fold_preds = []
         for fold_idx in range(NUM_FOLDS):
             test_mask  = folds == fold_idx
             train_mask = ~test_mask
@@ -468,48 +483,83 @@ def run_evaluation(subjects, config, device, output_dir, val_frac=0.2, seed=42,
                 logger.warning(f"  Fold {fold_idx}: empty split, skipping")
                 continue
 
-            # Carve clip-level val split from the 3 training folds
-            val_within = clip_level_val_split(
-                videos[train_mask], labels[train_mask], val_frac, seed + fold_idx
-            )
-            inner_train = train_mask.copy()
-            inner_train[np.where(train_mask)[0][val_within]] = False
-            val_mask_global = np.zeros(len(folds), dtype=bool)
-            val_mask_global[np.where(train_mask)[0][val_within]] = True
-
-            # Z-score: fit on inner-train only
-            eeg_mean, eeg_std = zscore_fit(eeg[inner_train])
-            eye_mean, eye_std = zscore_fit(eye[inner_train])
-            def zs_eeg(x): return (x - eeg_mean) / eeg_std
-            def zs_eye(x): return (x - eye_mean) / eye_std
-
-            logger.info(
-                f"\n  Fold {fold_idx+1}/{NUM_FOLDS} — "
-                f"inner_train={int(inner_train.sum())} "
-                f"val={int(val_mask_global.sum())} "
-                f"test={int(test_mask.sum())} windows"
-            )
-            model = build_maet(config)
-            if pretrained_encoder:
-                model = apply_pretrained_encoder(
-                    model, pretrained_encoder, freeze_encoder, device
+            if protocol == "paper_like":
+                # No val carve-out; train on all 3 folds, no early stopping.
+                # Canonical reference: run_ablation.py:188-205 (no_val=True branch)
+                tr_eeg, tr_eye = eeg_norm[train_mask], eye_norm[train_mask]
+                te_eeg, te_eye = eeg_norm[test_mask],  eye_norm[test_mask]
+                logger.info(
+                    f"\n  Fold {fold_idx+1}/{NUM_FOLDS} — "
+                    f"train={int(train_mask.sum())} val=0 (paper_like) "
+                    f"test={int(test_mask.sum())} windows"
                 )
-            result = train_one_fold(
-                model,
-                zs_eeg(eeg[inner_train]), zs_eye(eye[inner_train]), labels[inner_train],
-                zs_eeg(eeg[test_mask]),   zs_eye(eye[test_mask]),   labels[test_mask],
-                config, device,
-                val_eeg=zs_eeg(eeg[val_mask_global]),
-                val_eye=zs_eye(eye[val_mask_global]),
-                val_labels=labels[val_mask_global],
-            )
+                model = build_maet(config)
+                if pretrained_encoder:
+                    model = apply_pretrained_encoder(
+                        model, pretrained_encoder, freeze_encoder, device
+                    )
+                # val_eeg=None → train_one_fold runs fixed epochs, no early stop,
+                # evaluates the final in-memory model (see train_maet.py:has_val branch)
+                result = train_one_fold(
+                    model,
+                    tr_eeg, tr_eye, labels[train_mask],
+                    te_eeg, te_eye, labels[test_mask],
+                    config, device,
+                )
+            else:
+                # ── clean protocol (default, backward-compatible) ───────────────
+                # Carve clip-level val split from the 3 training folds
+                val_within = clip_level_val_split(
+                    videos[train_mask], labels[train_mask], val_frac, seed + fold_idx
+                )
+                inner_train = train_mask.copy()
+                inner_train[np.where(train_mask)[0][val_within]] = False
+                val_mask_global = np.zeros(len(folds), dtype=bool)
+                val_mask_global[np.where(train_mask)[0][val_within]] = True
+
+                # Z-score: fit on inner-train only
+                eeg_mean, eeg_std = zscore_fit(eeg_raw[inner_train])
+                eye_mean, eye_std = zscore_fit(eye_raw[inner_train])
+                def zs_eeg(x): return (x - eeg_mean) / eeg_std
+                def zs_eye(x): return (x - eye_mean) / eye_std
+
+                logger.info(
+                    f"\n  Fold {fold_idx+1}/{NUM_FOLDS} — "
+                    f"inner_train={int(inner_train.sum())} "
+                    f"val={int(val_mask_global.sum())} "
+                    f"test={int(test_mask.sum())} windows"
+                )
+                model = build_maet(config)
+                if pretrained_encoder:
+                    model = apply_pretrained_encoder(
+                        model, pretrained_encoder, freeze_encoder, device
+                    )
+                result = train_one_fold(
+                    model,
+                    zs_eeg(eeg_raw[inner_train]), zs_eye(eye_raw[inner_train]), labels[inner_train],
+                    zs_eeg(eeg_raw[test_mask]),   zs_eye(eye_raw[test_mask]),   labels[test_mask],
+                    config, device,
+                    val_eeg=zs_eeg(eeg_raw[val_mask_global]),
+                    val_eye=zs_eye(eye_raw[val_mask_global]),
+                    val_labels=labels[val_mask_global],
+                )
+
             fold_accs.append(result["accuracy"])
+            fold_preds.append({
+                "fold": fold_idx,
+                "accuracy": result["accuracy"],
+                "video_ids": videos[test_mask].tolist(),
+                "preds": result["preds"],
+                "labels": result["labels"],
+            })
             logger.info(f"  Fold {fold_idx+1} accuracy: {result['accuracy']:.4f}")
 
         if fold_accs:
             subj_acc = float(np.mean(fold_accs))
             all_subject_accs.append(subj_acc)
             per_subject[sid] = subj_acc
+            per_subject_folds[sid] = [float(a) for a in fold_accs]
+            predictions[sid] = {"folds": fold_preds}
             logger.info(f"\n  Subject {sid} — 4-fold mean accuracy: {subj_acc:.4f}")
 
     if all_subject_accs:
@@ -518,17 +568,26 @@ def run_evaluation(subjects, config, device, output_dir, val_frac=0.2, seed=42,
         logger.info(f"\n{'='*64}")
         logger.info(f"FINAL: {mean_acc*100:.2f}% ± {std_acc*100:.2f}%  "
                     f"(n={len(all_subject_accs)} subjects)")
-        logger.info(f"Target (paper Table IV, multimodal): 71.28%")
+        logger.info(f"Honest baseline (paper_like, W3 canonical): 53.40% ± 9.77%%")
         logger.info(f"{'='*64}")
         with open(os.path.join(output_dir, "results.json"), "w") as f:
             json.dump({
+                "protocol": protocol,
                 "per_subject_accuracy": per_subject,
+                "per_subject_fold_accuracy": per_subject_folds,
                 "mean_accuracy": mean_acc,
                 "std_accuracy": std_acc,
-                "target_accuracy": 0.7128,
+                "honest_baseline": 0.5340,
                 "pretrained_encoder": pretrained_encoder,
                 "freeze_encoder": freeze_encoder,
                 "config": config,
+            }, f, indent=2)
+        with open(os.path.join(output_dir, "predictions.json"), "w") as f:
+            json.dump({
+                "protocol": protocol,
+                "pretrained_encoder": pretrained_encoder,
+                "freeze_encoder": freeze_encoder,
+                "subjects": predictions,
             }, f, indent=2)
 
 
@@ -664,6 +723,11 @@ def main():
                              "encoder before supervised fine-tuning (eval mode only)")
     parser.add_argument("--freeze-encoder", action="store_true",
                         help="Freeze the pretrained encoder and train only the head (linear probe)")
+    parser.add_argument("--protocol", choices=["clean", "paper_like"], default="clean",
+                        help="Evaluation protocol. 'paper_like' = global per-subject z-score, "
+                             "no early stopping, fixed epochs, final checkpoint — matches the "
+                             "W3 canonical honest baseline (53.40%%). Use for all W3 runs. "
+                             "Canonical reference: run_ablation.py:130-229.")
     args = parser.parse_args()
 
     with open(args.config) as f:
@@ -720,7 +784,8 @@ def main():
         val_frac = config.get("training", {}).get("val_frac", args.val_frac)
         run_evaluation(subjects, config, device, args.output_dir, val_frac=val_frac, seed=args.seed,
                        pretrained_encoder=args.pretrained_encoder,
-                       freeze_encoder=args.freeze_encoder)
+                       freeze_encoder=args.freeze_encoder,
+                       protocol=args.protocol)
 
 
 if __name__ == "__main__":

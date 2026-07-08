@@ -7,6 +7,10 @@
 #   (c) pretrained linear-probe-> runs/ablate_<jobid>/probe
 # Pass the pretrained encoder.pt as $2.
 #
+# W3 canonical protocol: paper_like (global per-subject z-score, no early
+# stopping, fixed 200 epochs, final checkpoint). Matches the 53.40% honest
+# baseline (job 35337654). Reference: run_ablation.py:130-229.
+#
 # Usage:
 #   sbatch scripts/ablation_maet.slurm <DATA_DIR> <ENCODER_PT> [SUBJECTS]
 #============================================================
@@ -37,18 +41,21 @@ ENCODER="${2:?Pass path to pretrained encoder.pt as the 2nd argument}"
 SUBJECTS="${3:-1,2,3}"
 OUT="runs/ablate_$SLURM_JOB_ID"
 
-echo "=== (a) FROM SCRATCH ==="
-python train_maet.py --config configs/maet_seed_vii.yaml --data-dir "$DATA_DIR" \
-    --subject "$SUBJECTS" --device cuda --seed 42 --output-dir "$OUT/scratch"
+# W3 canonical protocol: paper_like (matches the 53.40% honest baseline).
+PROTO="--protocol paper_like --lr 3e-4 --weight-decay 1e-4 --embed-dim 64"
 
-echo "=== (b) PRETRAINED -> FULL FINE-TUNE ==="
+echo "=== (a) FROM SCRATCH (paper_like) ==="
 python train_maet.py --config configs/maet_seed_vii.yaml --data-dir "$DATA_DIR" \
-    --subject "$SUBJECTS" --device cuda --seed 42 --output-dir "$OUT/finetune" \
+    --subject "$SUBJECTS" --device cuda --seed 42 --output-dir "$OUT/scratch" $PROTO
+
+echo "=== (b) PRETRAINED -> FULL FINE-TUNE (paper_like) ==="
+python train_maet.py --config configs/maet_seed_vii.yaml --data-dir "$DATA_DIR" \
+    --subject "$SUBJECTS" --device cuda --seed 42 --output-dir "$OUT/finetune" $PROTO \
     --pretrained-encoder "$ENCODER"
 
-echo "=== (c) PRETRAINED -> FROZEN LINEAR PROBE ==="
+echo "=== (c) PRETRAINED -> FROZEN LINEAR PROBE (paper_like) ==="
 python train_maet.py --config configs/maet_seed_vii.yaml --data-dir "$DATA_DIR" \
-    --subject "$SUBJECTS" --device cuda --seed 42 --output-dir "$OUT/probe" \
+    --subject "$SUBJECTS" --device cuda --seed 42 --output-dir "$OUT/probe" $PROTO \
     --pretrained-encoder "$ENCODER" --freeze-encoder
 
 echo "=== SUMMARY (mean_accuracy per variant) ==="

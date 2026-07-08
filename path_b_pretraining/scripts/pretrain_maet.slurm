@@ -28,11 +28,14 @@ export PYTHONNOUSERSITE=1
 mkdir -p logs
 DATA_DIR="${1:-/scratch/prj/inf_emotion_recognition/DataSet/SEED-VII}"
 
+# Any args after the data dir are passed straight to pretrain_maet.py
+# (e.g. a smoke run: sbatch scripts/pretrain_maet.slurm $DATA --subject 1,2,3 --epochs 5)
 python pretrain_maet.py \
     --config configs/pretrain_seed_vii.yaml \
     --data-dir "$DATA_DIR" \
     --device cuda \
-    --output-dir "runs/pretrain_$SLURM_JOB_ID"
+    --output-dir "runs/pretrain_$SLURM_JOB_ID" \
+    "${@:2}"
 
 echo "Finished: $(date)"
 echo "Encoder checkpoint -> runs/pretrain_$SLURM_JOB_ID/encoder.pt"
