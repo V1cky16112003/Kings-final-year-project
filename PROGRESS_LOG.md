@@ -414,3 +414,10 @@ Evaluated the DAMS-GCT architecture using a custom adapter wrapping the native c
   `port 65535` errors are usually this, not a real connectivity problem.
 - All smoke tests and training must run on HPC (dataset + GPU only exist
   there) — never locally.
+
+## 9 Jul 2026 — W4 CPU Inference Demo
+
+- **Implementation:** Built a local Streamlit deployable CPU demo (`demo/app.py`) for the viva/engineering presentation.
+- **Uncertainty:** Rather than retraining with a specialized evidential loss, we opted for **MC-Dropout** (`src/inference/mc_dropout.py`) exploiting the pre-existing dropout layers (`p=0.1` in MAET, `p=0.3` in DAMS-GCT) to extract calibrated predictive entropy and epistemic uncertainty dynamically at inference.
+- **Data Persistence:** Discovered that the original framework literally NEVER saved model checkpoints or Z-score normalization arrays during execution—only keeping temporal variables that were `os.unlink()`'d post-evaluation. Scripted a bespoke HPC extractor (`experiments/w4_inference_demo/export_checkpoint.py` with `scripts/w4_export_checkpoint.slurm` & `sync_from_hpc.sh`) mapped explicitly to the `paper_like` protocol to generate demo artifacts matching the baseline exactly.
+- **Calibration reporting:** Built `experiments/w4_inference_demo/check_calibration.py` to evaluate the Expected Calibration Error (ECE) and produce reliability diagrams locally after HPC artifact retrieval.

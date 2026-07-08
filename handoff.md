@@ -374,6 +374,15 @@ sacct -j <JOBID> --format=JobID,State,Elapsed,ExitCode --noheader
 cat logs/maet_leakage_<JOBID>.out   # or maet_hp_sweep_/maet_window_split_/maet_tuned_full20_ per phase
 ```
 
+## Output Serialization Design Flaw
+
+A critical detail realized during W4 (CPU inference demo formulation) was that the original implementation possessed absolutely no disk serialization aside from simple runtime loggers.
+
+- **Checkpoints**: Temporary generation during fold evaluation `tempfile.NamedTemporaryFile`, loaded to state_dict, and explicitly `os.unlink()`'d right before return.
+- **Normalization**: Z-score mean and std arrays computed dynamically per fold via `zscore_fit()` on inner-train only, applied in-memory, and immediately discarded.
+
+To facilitate any further deployability (demo, manual verification), we had to reconstruct explicit export pipelines (`experiments/w4_inference_demo/export_checkpoint.py`) explicitly referencing the *same* static configurations that W1 & W3 depended on.
+
 ## Memory files (persist across chats, already up to date)
 
 All findings from this investigation are also logged in

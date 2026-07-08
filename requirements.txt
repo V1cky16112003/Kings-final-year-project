@@ -17,6 +17,9 @@ tqdm
 pyyaml
 openpyxl
 
+# Deployment / UI
+streamlit
+
 # Data-specific libraries
 mne
 timm                 # Required for MAET: DropPath, trunc_normal_
