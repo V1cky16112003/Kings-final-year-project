@@ -138,7 +138,7 @@ def load_seed_vii_for_maet(data_dir: str, intensity_col: int = 2) -> List[Dict]:
                     intensity = 1.0  # default full intensity if missing/unparsable
                     if len(row) > intensity_col:
                         try:
-                            intensity = float(row[intensity_col]) / 10.0
+                            intensity = float(row[intensity_col])
                         except ValueError:
                             intensity = 1.0
                     intensity = min(max(intensity, 0.0), 1.0)
