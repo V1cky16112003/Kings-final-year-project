@@ -42,3 +42,36 @@ def test_multitask_adds_intensity_mse():
     l0 = multitask_loss(logits, labels, w, pred_i, true_i, lambda_intensity=0.0)
     l1 = multitask_loss(logits, labels, w, pred_i, true_i, lambda_intensity=1.0)
     assert l1 > l0  # MSE term adds positive loss
+
+
+import numpy as np
+from train_maet import train_one_fold
+from src.models.maet import build_maet
+
+_CFG = {"model": {"embed_dim": 32, "num_views": 5, "num_heads": 4, "depth": 3,
+                  "mlp_ratio": 4.0, "num_classes": 7, "eeg_dim": 310, "eye_dim": 33},
+        "training": {"epochs": 1, "batch_size": 8, "learning_rate": 1e-4,
+                     "weight_decay": 0.01, "num_workers": 0, "use_amp": False,
+                     "warmup_epochs": 0, "patience": 5}}
+
+
+def _fake(n):
+    return (np.random.randn(n, 310).astype("float32"),
+            np.random.randn(n, 33).astype("float32"),
+            np.random.randint(0, 7, n).astype("int64"))
+
+
+def test_train_one_fold_backcompat_no_intensity():
+    e, y, l = _fake(16)
+    te, ty, tl = _fake(8)
+    out = train_one_fold(build_maet(_CFG), e, y, l, te, ty, tl, _CFG, torch.device("cpu"))
+    assert 0.0 <= out["accuracy"] <= 1.0
+
+
+def test_train_one_fold_accepts_intensity_weighting():
+    e, y, l = _fake(16)
+    te, ty, tl = _fake(8)
+    inten = np.random.rand(16).astype("float32")
+    out = train_one_fold(build_maet(_CFG), e, y, l, te, ty, tl, _CFG, torch.device("cpu"),
+                         train_intensity=inten, loss_cfg={"mode": "iw"})
+    assert 0.0 <= out["accuracy"] <= 1.0

@@ -297,7 +297,8 @@ def evaluate_loader(model, loader, device, use_amp):
     correct, total = 0, 0
     all_preds, all_lbls = [], []
     with torch.no_grad():
-        for eeg_b, eye_b, lbl_b in loader:
+        for batch in loader:
+            eeg_b, eye_b, lbl_b = batch[0], batch[1], batch[2]
             eeg_b = eeg_b.to(device, non_blocking=True)
             eye_b  = eye_b.to(device, non_blocking=True)
             lbl_b  = lbl_b.to(device, non_blocking=True)
@@ -318,6 +319,7 @@ def train_one_fold(
     config: dict,
     device: torch.device,
     val_eeg=None, val_eye=None, val_labels=None,
+    train_intensity=None, loss_cfg=None,
 ) -> Dict:
     """Train MAET for one CV fold.
 
@@ -339,16 +341,26 @@ def train_one_fold(
 
     has_val = val_eeg is not None
 
-    def make_loader(eeg, eye, labels, shuffle):
-        ds = TensorDataset(
+    from experiments.ia_maet.losses import intensity_weighted_ce, multitask_loss
+    loss_cfg = loss_cfg or {"mode": "plain"}
+    plain_criterion = nn.CrossEntropyLoss()
+
+    def make_loader(eeg, eye, labels, shuffle, intensity=None):
+        tensors = [
             torch.tensor(eeg,    dtype=torch.float32),
             torch.tensor(eye,    dtype=torch.float32),
             torch.tensor(labels, dtype=torch.long),
-        )
+        ]
+        if intensity is None:
+            # Default to 1.0 (full weight) to preserve standard cross-entropy semantics
+            intensity = np.ones(len(labels), dtype=np.float32)
+        tensors.append(torch.tensor(intensity, dtype=torch.float32))
+        ds = TensorDataset(*tensors)
         return DataLoader(ds, batch_size=batch_size, shuffle=shuffle,
                           drop_last=shuffle, num_workers=num_workers, pin_memory=pin)
 
-    train_loader = make_loader(train_eeg, train_eye, train_labels, shuffle=True)
+    train_loader = make_loader(train_eeg, train_eye, train_labels, shuffle=True,
+                               intensity=train_intensity)
     test_loader  = make_loader(test_eeg,  test_eye,  test_labels,  shuffle=False)
     val_loader   = make_loader(val_eeg, val_eye, val_labels, shuffle=False) if has_val else None
 
@@ -357,7 +369,6 @@ def train_one_fold(
     scheduler = CosineWarmupScheduler(
         optimiser, training_cfg.get("warmup_epochs", 10), epochs
     )
-    criterion = nn.CrossEntropyLoss()
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
 
     best_val_acc = -1.0
@@ -368,14 +379,24 @@ def train_one_fold(
     for epoch in range(epochs):
         model.train()
         total_loss, correct, total = 0.0, 0, 0
-        for eeg_b, eye_b, lbl_b in train_loader:
+        for eeg_b, eye_b, lbl_b, int_b in train_loader:
             eeg_b = eeg_b.to(device, non_blocking=True)
             eye_b = eye_b.to(device, non_blocking=True)
             lbl_b = lbl_b.to(device, non_blocking=True)
+            int_b = int_b.to(device, non_blocking=True)
             optimiser.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", enabled=use_amp):
                 out  = model(eeg=eeg_b, eye=eye_b)
-                loss = criterion(out["logits"], lbl_b)
+                if loss_cfg["mode"] == "iw":
+                    loss = intensity_weighted_ce(out["logits"], lbl_b, int_b)
+                elif loss_cfg["mode"] == "multitask":
+                    if "intensity" not in out:
+                        raise ValueError("loss_cfg mode 'multitask' requires a model that returns 'intensity'")
+                    loss = multitask_loss(out["logits"], lbl_b, int_b,
+                                          out["intensity"], int_b,
+                                          loss_cfg.get("lambda_intensity", 0.3))
+                else:
+                    loss = plain_criterion(out["logits"], lbl_b)
             scaler.scale(loss).backward()
             if grad_clip > 0:
                 scaler.unscale_(optimiser)
