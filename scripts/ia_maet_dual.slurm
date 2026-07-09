@@ -10,6 +10,8 @@
 #SBATCH --error=logs/ia_maet_%j.err
 #SBATCH --chdir=/users/k25033735/Kings_Final_Year_Project_Sync
 set -e
+module load anaconda3/2022.10-gcc-13.2.0
+module load cuda/11.8 2>/dev/null || true
 source activate emotion_env
 export PYTHONNOUSERSITE=1
 DATA=${1:?data dir}; VARIANT=${2:?variant}; SUBJ=${3-}
