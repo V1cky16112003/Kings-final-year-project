@@ -67,7 +67,7 @@ def clip_to_fold(video_idx_1based: int) -> int:
 
 # ── Data Loading ──────────────────────────────────────────────────────────────
 
-def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
+def load_seed_vii_for_maet(data_dir: str, intensity_col: int = 2) -> List[Dict]:
     """
     Load SEED-VII pre-extracted features. Returns RAW (un-normalised) features;
     z-scoring happens per fold on training windows only (no leakage).
@@ -98,18 +98,31 @@ def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
         logger.error(f"EEG_features not found at {eeg_dir}")
         sys.exit(1)
 
+    if not os.path.isdir(save_dir):
+        logger.warning(
+            "save_info dir not found at %s — intensity will default to 1.0 for all windows",
+            save_dir,
+        )
+
     EMOTION_MAP = {
         "happy": 0, "sad": 1, "fear": 2, "disgust": 3,
         "surprise": 4, "anger": 5, "neutral": 6,
     }
 
-    def _parse_labels(subject_id: str) -> Dict[int, int]:
-        """Return {video_global_idx (1-based): emotion label} from save_info CSVs."""
+    def _parse_labels(
+        subject_id: str, intensity_col: int = 2
+    ) -> Tuple[Dict[int, int], Dict[int, float]]:
+        """Return ({video: emotion_label}, {video: intensity_0to1}) from save_info CSVs."""
+        try:
+            all_files = os.listdir(save_dir)
+        except FileNotFoundError:
+            return {}, {}
         save_files = sorted(
-            f for f in os.listdir(save_dir)
+            f for f in all_files
             if f.startswith(f"{subject_id}_") and f.endswith("_save_info.csv")
         )
         labels_per_video: Dict[int, int] = {}
+        intensity_per_video: Dict[int, float] = {}
         for sf in save_files:
             session_idx = int(sf.replace("_save_info.csv", "").split("_")[-1]) - 1
             with open(os.path.join(save_dir, sf), encoding="utf-8-sig") as fh:
@@ -122,8 +135,16 @@ def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
                             if f"/{emo_name}/" in path:
                                 label = emo_id
                                 break
+                    intensity = 1.0  # default full intensity if missing/unparsable
+                    if len(row) > intensity_col:
+                        try:
+                            intensity = float(row[intensity_col]) / 10.0
+                        except ValueError:
+                            intensity = 1.0
+                    intensity = min(max(intensity, 0.0), 1.0)
                     labels_per_video[video_global] = label
-        return labels_per_video
+                    intensity_per_video[video_global] = intensity
+        return labels_per_video, intensity_per_video
 
     subjects = []
     mat_files = sorted(
@@ -139,7 +160,7 @@ def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
             logger.warning(f"Skipping subject {sid}: {e}")
             continue
 
-        labels_per_video = _parse_labels(sid)
+        labels_per_video, intensity_per_video = _parse_labels(sid, intensity_col)
 
         eye_path = os.path.join(eye_dir, mat_file)
         eye_mat = None
@@ -150,6 +171,7 @@ def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
                 pass
 
         all_eeg, all_eye, all_labels, all_folds, all_videos = [], [], [], [], []
+        all_intensity = []
 
         for video_idx in range(1, 81):
             arr = None
@@ -179,6 +201,7 @@ def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
             all_labels.extend([labels_per_video.get(video_idx, 6)] * T)
             all_folds.extend([clip_to_fold(video_idx)] * T)
             all_videos.extend([video_idx] * T)
+            all_intensity.extend([intensity_per_video.get(video_idx, 1.0)] * T)
 
         if not all_eeg:
             continue
@@ -188,6 +211,7 @@ def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
         labels_arr = np.array(all_labels, dtype=np.int64)
         folds_arr = np.array(all_folds, dtype=np.int64)
         videos_arr = np.array(all_videos, dtype=np.int64)
+        intensity_arr = np.array(all_intensity, dtype=np.float32)
 
         subjects.append({
             "subject_id": sid,
@@ -196,6 +220,7 @@ def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
             "labels": labels_arr,
             "fold_ids": folds_arr,
             "video_ids": videos_arr,
+            "intensity": intensity_arr,
         })
 
         unique, counts = np.unique(labels_arr, return_counts=True)
@@ -203,7 +228,8 @@ def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
         logger.info(
             f"  Subject {sid}: {eeg_concat.shape[0]} windows, "
             f"EEG={eeg_concat.shape}, Eye={eye_concat.shape}, "
-            f"fold_sizes={fold_sizes}, labels={dict(zip(unique.tolist(), counts.tolist()))}"
+            f"fold_sizes={fold_sizes}, labels={dict(zip(unique.tolist(), counts.tolist()))}, "
+            f"int_range=[{intensity_arr.min():.2f}, {intensity_arr.max():.2f}], int_mean={intensity_arr.mean():.2f}"
         )
 
     logger.info(f"Loaded {len(subjects)} subjects total")
