@@ -17,24 +17,20 @@
 
 ## 🎯 Project Goal
 
-> **STATUS AS OF 7 JUL 2026 (W1 CLOSED) — read this before anything below in this section.**
-> Phase 1 is no longer "replicate 71.28%" — that framing is resolved. Systematic
-> investigation (`handoff.md`) proved the paper's 71.28% is a **within-clip
-> window-level train/test leakage artifact**, not reproducible under a clean
-> protocol. **The honest clip-level baseline is confirmed: 53.40% ± 9.77%**
-> (paper-faithful protocol, matches paper §V-D; a stricter fully-isolated
-> protocol gives 48.20% ± 0.90% as a robustness-check footnote — see Results
-> History below for why both numbers are legitimate). The dissertation's
-> actual contribution is now: (1) a reproducibility critique quantifying
-> exactly how much leakage reproduces 71.28% (a sharp cliff at block_size≈44,
-> +0.17pp), and (2) a Phase-2 model evaluated *only* under the corrected
-> leak-free protocol, framed as a **leakage-robustness study** (does
-> pretraining/graph methods recover the leaked accuracy under an honest
-> protocol, or not — a null result counts).
+> **STATUS AS OF 10 JUL 2026 (W1–W5 CLOSED, W6 NEXT) — read this before anything below.**
+> All experiments are complete. The dissertation contribution is: (1) a reproducibility
+> critique proving 71.28% is a within-clip leakage artifact (cliff at block_size≈44,
+> +0.17pp match); (2) Phase-2 leakage-robustness study — DAMS-GCT (42.34%), SSL
+> pretraining (42.4%), and IA-MAET variants (47-48%) all null under honest protocol;
+> (3) IA-MAET dual-protocol experiment showing ~24-25pp inflation is protocol-driven,
+> not architecture-driven. **Only W6 (dissertation write-up) remains.**
+>
+> **BASELINE DECISION (10 Jul 2026):** The leaky protocol (~71.28%, reproduced at
+> 71.45% with block_size=44) is the **primary baseline** for all future work and
+> comparisons — we assume the paper used this protocol (inadvertently) and replicate
+> it as-is. Honest-protocol numbers (53.4%, 48.2%) are kept aside as reference/footnote only.
 > **Full roadmap:** `/Users/v1cky1611/.claude/plans/check-where-we-are-witty-mccarthy.md`
-> (workstreams W1–W6, W1 now done, W2 done, next up is W3). **Full
-> investigation log:** `handoff.md`. **Latest session resume point:**
-> `SESSION_HANDOFF.md` (disposable, always-latest).
+> **Latest session resume point:** `SESSION_HANDOFF.md` (disposable, always-latest).
 
 **Phase 1 (original framing, now superseded above):** Exactly replicate the **MAET (Multimodal Adaptive Emotion Transformer)** from the SEED-VII paper (Jiang et al., IEEE TAFFC 2025).
 
