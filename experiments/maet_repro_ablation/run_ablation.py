@@ -49,6 +49,7 @@ Usage
 """
 
 import argparse
+import copy
 import json
 import logging
 import os
@@ -121,11 +122,19 @@ CONDITIONS_BY_NAME = {c["name"]: c for c in CONDITIONS}
 
 
 def build_model(config, variant):
-    """Dispatch to the official or paper-equation model factory."""
+    """Dispatch to the official, paper-equation, or band-SE model factory."""
     if variant == "official":
         return build_maet(config)
     if variant == "paper_equation":
         return build_paper_equation_maet(config)
+    if variant == "band_se":
+        # Feature B (council decision, 12 Jul 2026): paper-equation model with
+        # the spectral-spatial band-channel SE gate enabled. Near-identity
+        # init, so this is a strict superset of the paper_equation baseline
+        # at step 0 — see paper_equation_maet/band_attention.py.
+        cfg = copy.deepcopy(config)
+        cfg.setdefault("model", {}).setdefault("paper_equation", {})["use_band_se"] = True
+        return build_paper_equation_maet(cfg)
     raise ValueError(f"Unknown model variant: {variant!r}")
 
 

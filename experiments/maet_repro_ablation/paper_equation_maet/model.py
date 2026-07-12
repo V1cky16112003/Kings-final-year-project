@@ -34,6 +34,9 @@ from src.models.maet.maet import Fusion
 from experiments.maet_repro_ablation.paper_equation_maet.embedding import (
     PaperMultiViewEmbedding,
 )
+from experiments.maet_repro_ablation.paper_equation_maet.band_attention import (
+    BandChannelSEGate,
+)
 
 
 class PaperEquationMAET(nn.Module):
@@ -57,10 +60,28 @@ class PaperEquationMAET(nn.Module):
         mixffn_start_layer_index=2,
         norm_layer=nn.LayerNorm,
         use_abs_pos_emb=False,
+        use_band_se=False,        # Feature B: spectral-spatial band-channel SE gate
+        se_reduction=2,
+        se_num_bands=5,
+        se_num_channels=62,
     ):
         super().__init__()
         self.use_abs_pos_emb = use_abs_pos_emb
         norm_layer = norm_layer or partial(nn.LayerNorm, eps=1e-6)
+
+        # Feature B (council decision, 12 Jul 2026): near-identity-init SE gate
+        # over (band, channel) applied to raw EEG DE features before embedding.
+        # No-op at init -> preserves the reproduced 71.45% leaky baseline as a
+        # clean ablation starting point. See band_attention.py for rationale.
+        self.band_se = (
+            BandChannelSEGate(
+                num_bands=se_num_bands,
+                num_channels=se_num_channels,
+                reduction=se_reduction,
+            )
+            if use_band_se
+            else None
+        )
 
         # Paper-equation attention scale = 1 / sqrt(embed_dim) (Eq. 5).
         # Passed to every Block -> Attention; the official Attention honours an
@@ -136,6 +157,8 @@ class PaperEquationMAET(nn.Module):
 
     def forward_features(self, eeg, eye):
         if eeg is not None:
+            if self.band_se is not None:
+                eeg = self.band_se(eeg)
             eeg = self.eeg_transform(eeg)
             eeg_cls_tokens = self.eeg_cls_token.expand(eeg.size(0), -1, -1)
         if eye is not None:
@@ -224,4 +247,9 @@ def build_paper_equation_maet(config: dict) -> PaperEquationMAET:
         attn_drop_rate=pe.get("attn_drop", 0.0),
         drop_path_rate=pe.get("drop_path_rate", 0.0),
         layer_scale_init_values=pe.get("layer_scale_init_values", None),
+        # Feature B: spectral-spatial band-channel SE gate (off by default).
+        use_band_se=pe.get("use_band_se", False),
+        se_reduction=pe.get("se_reduction", 2),
+        se_num_bands=pe.get("se_num_bands", 5),
+        se_num_channels=pe.get("se_num_channels", 62),
     )

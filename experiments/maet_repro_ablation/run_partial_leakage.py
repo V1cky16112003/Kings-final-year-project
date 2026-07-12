@@ -262,7 +262,7 @@ def main():
     p.add_argument("--device", default="auto")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--epochs", type=int, default=None)
-    p.add_argument("--model-variant", choices=["official", "paper_equation"],
+    p.add_argument("--model-variant", choices=["official", "paper_equation", "band_se"],
                    default="paper_equation")
     p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--weight-decay", type=float, default=1e-4)
