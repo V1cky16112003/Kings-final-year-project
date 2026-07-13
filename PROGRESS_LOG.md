@@ -427,3 +427,17 @@ Evaluated the DAMS-GCT architecture using a custom adapter wrapping the native c
 - **Archival:** Officially archived the disjoint `path_a_labram` (deleted) and `path_b_pretraining` instances, abstracting them onto a singular root pipeline.
 - **Reproducibility documentation:** Documented the exact execution sequence to regenerate Findings 1-4 via a distinct `REPRODUCE.md` markdown guide.
 - **Local Environment Verification:** Bootstrapped `verify_install.py` to allow the environment framework to be evaluated locally via synthetic node evaluation without requiring the remote SEED-VII data bindings to succeed.
+
+## 12–13 Jul 2026 — Supervisor side-quest: Feature B (band-channel SE gate) kill-gate — NULL result
+
+- **Task reframe:** Supervisor-directed exercise to accept the leaky protocol (block_size=44, 71.45%) as the working baseline and add a novel architectural feature to beat it, framed as an additional leakage-robustness diagnostic rather than a leaderboard chase. Full plan: `/Users/v1cky1611/.claude/plans/act-like-a-researcher-velvet-wind.md`.
+- **Council process:** Four advisory perspectives (methodologist, EEG domain expert, ML architect, red-team skeptic) vetted candidate features. Chose **Feature B — spectral-spatial band-channel squeeze-excite attention** on the EEG DE features (5 bands × 62 channels), near-identity init, ~1k params. Feature A (within-clip temporal-context module) held as a follow-up "leakage-exploitation ceiling" control.
+- **Implementation:** `BandChannelSEGate` in `experiments/maet_repro_ablation/paper_equation_maet/band_attention.py`; wired into `PaperEquationMAET` via `use_band_se` config flag; registered as `band_se` variant in `run_ablation.py::build_model` and `run_partial_leakage.py --model-variant`. 4 new unit tests, all passing.
+- **Kill-gate smoke test (3 subjects × 3 seeds, block_size=44, job 35729917 → resumed as 35732552 after preemption):**
+
+  | Variant | Seed 0 | Seed 1 | Seed 2 | Mean | Seed std |
+  |---|---|---|---|---|---|
+  | paper_equation (baseline) | 60.73% | 66.28% | 68.03% | 65.02% | ±3.8pp |
+  | band_se (Feature B) | 60.71% | 64.29% | 66.83% | 63.94% | ±3.1pp |
+
+- **Finding:** Null — band_se is 1.07pp *lower* than baseline, inside seed noise. 2 of 3 subjects show band_se underperforming individually; no consistent positive signal. Per the council-mandated kill-gate rule, the 20-subject full dual-protocol evaluation was **not** run — this would have spent HPC budget chasing noise. Consistent with the project's other Phase-2 null results (DAMS-GCT, SSL pretraining, IA-MAET, class-weighted CE): band-channel attention appears redundant with what the transformer's self-attention already learns on this data.
