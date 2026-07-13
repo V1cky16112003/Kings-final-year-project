@@ -135,6 +135,15 @@ def build_model(config, variant):
         cfg = copy.deepcopy(config)
         cfg.setdefault("model", {}).setdefault("paper_equation", {})["use_band_se"] = True
         return build_paper_equation_maet(cfg)
+    if variant == "temporal_delta":
+        # Feature A (13 Jul 2026): paper-equation model with doubled EEG input
+        # dim to accept [eeg_norm, delta_eeg] features computed by
+        # temporal_context.compute_temporal_delta in run_block_level.
+        # eeg_transform goes from 310→620; all other layers unchanged.
+        cfg = copy.deepcopy(config)
+        base_dim = cfg.get("model", {}).get("eeg_dim", 310)
+        cfg.setdefault("model", {})["eeg_dim"] = base_dim * 2
+        return build_paper_equation_maet(cfg)
     raise ValueError(f"Unknown model variant: {variant!r}")
 
 

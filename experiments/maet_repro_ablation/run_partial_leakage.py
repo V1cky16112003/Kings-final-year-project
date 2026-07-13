@@ -152,6 +152,15 @@ def run_block_level(subjects, config, device, variant, seed, block_size, out_dir
         block_labels = np.array(
             [labels[block_ids == b][0] for b in unique_blocks]
         )
+        # Feature A: temporal delta — [eeg_norm, delta_eeg] augmentation.
+        # Delta is zeroed at block boundaries; no cross-block info is added.
+        if variant == "temporal_delta":
+            from experiments.maet_repro_ablation.paper_equation_maet.temporal_context import (
+                compute_temporal_delta,
+            )
+            eeg_feat = compute_temporal_delta(eeg_norm, block_ids)
+        else:
+            eeg_feat = eeg_norm
 
         skf = StratifiedKFold(n_splits=NUM_FOLDS, shuffle=True, random_state=seed)
         fold_accs = []
@@ -166,8 +175,8 @@ def run_block_level(subjects, config, device, variant, seed, block_size, out_dir
             model = build_model(config, variant)
             result = train_one_fold(
                 model,
-                eeg_norm[train_mask], eye_norm[train_mask], labels[train_mask],
-                eeg_norm[test_mask], eye_norm[test_mask], labels[test_mask],
+                eeg_feat[train_mask], eye_norm[train_mask], labels[train_mask],
+                eeg_feat[test_mask], eye_norm[test_mask], labels[test_mask],
                 config, device,
             )
             fold_accs.append(result["accuracy"])
@@ -262,7 +271,8 @@ def main():
     p.add_argument("--device", default="auto")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--epochs", type=int, default=None)
-    p.add_argument("--model-variant", choices=["official", "paper_equation", "band_se"],
+    p.add_argument("--model-variant",
+                   choices=["official", "paper_equation", "band_se", "temporal_delta"],
                    default="paper_equation")
     p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--weight-decay", type=float, default=1e-4)
