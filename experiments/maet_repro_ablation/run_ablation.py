@@ -73,6 +73,7 @@ from train_maet import (  # noqa: E402  (path set above)
     zscore_fit,
 )
 from src.models.maet import build_maet  # noqa: E402
+from src.models.dams_gct import build_dams_gct_adapter  # noqa: E402
 from experiments.maet_repro_ablation.paper_equation_maet import (  # noqa: E402
     build_paper_equation_maet,
 )
@@ -143,6 +144,26 @@ def build_model(config, variant):
         cfg = copy.deepcopy(config)
         base_dim = cfg.get("model", {}).get("eeg_dim", 310)
         cfg.setdefault("model", {})["eeg_dim"] = base_dim * 2
+        return build_paper_equation_maet(cfg)
+    if variant == "dams_gct":
+        # WI-0 (16 Jul 2026): evaluate DAMSGCTAdapter under the leaky protocol
+        # to fill the dual-protocol comparison gap (honest result: 42.34%).
+        return build_dams_gct_adapter(config)
+    if variant == "band_graph":
+        # Feature C (16 Jul 2026): per-band spatial GNN tokenizer replacing
+        # the flat MultiViewEmbedding on the EEG branch. Adjacency initialised
+        # from electrode-distance spatial prior (channel_62_pos.locs).
+        cfg = copy.deepcopy(config)
+        pe = cfg.setdefault("model", {}).setdefault("paper_equation", {})
+        pe["use_band_graph"] = True
+        # Auto-resolve locs file: committed alongside band_graph.py in the repo.
+        _locs = os.path.join(
+            os.path.dirname(__file__),
+            "paper_equation_maet",
+            "channel_62_pos.locs",
+        )
+        if os.path.isfile(_locs):
+            pe.setdefault("bg_locs_path", _locs)
         return build_paper_equation_maet(cfg)
     raise ValueError(f"Unknown model variant: {variant!r}")
 

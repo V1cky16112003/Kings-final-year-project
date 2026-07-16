@@ -37,6 +37,9 @@ from experiments.maet_repro_ablation.paper_equation_maet.embedding import (
 from experiments.maet_repro_ablation.paper_equation_maet.band_attention import (
     BandChannelSEGate,
 )
+from experiments.maet_repro_ablation.paper_equation_maet.band_graph import (
+    BandGraphTokenizer,
+)
 
 
 class PaperEquationMAET(nn.Module):
@@ -64,6 +67,12 @@ class PaperEquationMAET(nn.Module):
         se_reduction=2,
         se_num_bands=5,
         se_num_channels=62,
+        use_band_graph=False,     # Feature C: per-band spatial GNN tokenizer
+        bg_gcn_hidden=64,
+        bg_num_bands=5,
+        bg_num_channels=62,
+        bg_locs_path=None,
+        bg_channel_names=None,
     ):
         super().__init__()
         self.use_abs_pos_emb = use_abs_pos_emb
@@ -80,6 +89,22 @@ class PaperEquationMAET(nn.Module):
                 reduction=se_reduction,
             )
             if use_band_se
+            else None
+        )
+
+        # Feature C (16 Jul 2026): per-band spatial GNN tokenizer.
+        # Replaces eeg_transform entirely when enabled — outputs (B,5,embed_dim)
+        # matching eeg_seq_len=num_views=5 so nothing downstream changes.
+        self.band_graph = (
+            BandGraphTokenizer(
+                num_bands=bg_num_bands,
+                num_channels=bg_num_channels,
+                embed_dim=embed_dim,
+                gcn_hidden=bg_gcn_hidden,
+                locs_path=bg_locs_path,
+                channel_names=bg_channel_names,
+            )
+            if use_band_graph
             else None
         )
 
@@ -159,7 +184,10 @@ class PaperEquationMAET(nn.Module):
         if eeg is not None:
             if self.band_se is not None:
                 eeg = self.band_se(eeg)
-            eeg = self.eeg_transform(eeg)
+            if self.band_graph is not None:
+                eeg = self.band_graph(eeg)   # (B,310) -> (B,5,embed_dim), replaces eeg_transform
+            else:
+                eeg = self.eeg_transform(eeg)
             eeg_cls_tokens = self.eeg_cls_token.expand(eeg.size(0), -1, -1)
         if eye is not None:
             eye = self.eye_transform(eye)
@@ -252,4 +280,11 @@ def build_paper_equation_maet(config: dict) -> PaperEquationMAET:
         se_reduction=pe.get("se_reduction", 2),
         se_num_bands=pe.get("se_num_bands", 5),
         se_num_channels=pe.get("se_num_channels", 62),
+        # Feature C: per-band spatial GNN tokenizer (off by default).
+        use_band_graph=pe.get("use_band_graph", False),
+        bg_gcn_hidden=pe.get("bg_gcn_hidden", 64),
+        bg_num_bands=pe.get("bg_num_bands", 5),
+        bg_num_channels=pe.get("bg_num_channels", 62),
+        bg_locs_path=pe.get("bg_locs_path", None),
+        bg_channel_names=dataset_cfg.get("eeg", {}).get("channels", None),
     )
