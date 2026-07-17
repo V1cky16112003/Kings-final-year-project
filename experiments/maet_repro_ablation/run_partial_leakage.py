@@ -131,13 +131,34 @@ def run_block_level(subjects, config, device, variant, seed, block_size, out_dir
     Normalisation: global per-subject z-score fit on ALL windows before the
     split (paper-like convention, matching the two endpoint experiments).
     Training: fixed epochs, no val, no early stopping (paper-like convention).
+
+    Resumable: per-subject intermediates written to out_dir/subjects/ after
+    each subject completes. On resubmit, completed subjects are loaded from
+    disk and skipped. Required for slow models (e.g. DAMS-GCT ~24 min/subject)
+    that can't finish 20 subjects within one interruptible_gpu slot.
     """
     os.makedirs(out_dir, exist_ok=True)
+    subj_dir = os.path.join(out_dir, "subjects")
+    os.makedirs(subj_dir, exist_ok=True)
+
     per_subject_acc, per_subject_folds = {}, {}
     all_accs = []
 
     for subj in subjects:
         sid = subj["subject_id"]
+
+        # Resume: load completed subject from intermediate file and skip.
+        subj_file = os.path.join(subj_dir, f"block_{block_tag(block_size)}_subj{sid}.json")
+        if os.path.isfile(subj_file):
+            with open(subj_file) as f:
+                cached = json.load(f)
+            per_subject_acc[sid] = cached["mean_accuracy"]
+            per_subject_folds[sid] = cached["fold_accuracies"]
+            all_accs.append(cached["mean_accuracy"])
+            logger.info("Subject %s — loaded from cache (block_size=%s): %.4f",
+                        sid, block_tag(block_size), cached["mean_accuracy"])
+            continue
+
         eeg_raw, eye_raw, labels, video_ids = (
             subj["eeg"], subj["eye"], subj["labels"], subj["video_ids"]
         )
@@ -192,6 +213,11 @@ def run_block_level(subjects, config, device, variant, seed, block_size, out_dir
         all_accs.append(subj_acc)
         logger.info("Subject %s — 4-fold mean (block_size=%s): %.4f",
                     sid, block_tag(block_size), subj_acc)
+
+        # Write per-subject intermediate so preemption only loses current subject.
+        with open(subj_file, "w") as f:
+            json.dump({"subject_id": sid, "mean_accuracy": subj_acc,
+                       "fold_accuracies": [float(a) for a in fold_accs]}, f)
 
     mean_acc = float(np.mean(all_accs)) if all_accs else 0.0
     std_acc = float(np.std(all_accs)) if all_accs else 0.0
