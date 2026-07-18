@@ -460,6 +460,19 @@ Evaluated the DAMS-GCT architecture using a custom adapter wrapping the native c
 
   Per-subject range: 60.8% (subj 9) – 73.8% (subj 12). All 20 subject JSONs in `runs/dams_gct_leaky_35849030/dams_gct_block44_seed42/subjects/`.
 
-- **Block_size=64 (honest protocol) — 13/20 subjects complete, job 35865318 cancelled at time limit.** Partial mean (subj 1–13): ~44.1%, consistent with the prior standalone honest run at 42.34%. Job 35870232 resubmitted; will resume at subject 14.
+- **Block_size=64 (honest protocol) — COMPLETE, all 20 subjects (job 35870232):**
 
-- **Interpretation:** DAMS-GCT shows the same leakage-inflation pattern as all MAET variants — leaky protocol inflates accuracy by ~25pp regardless of architecture. The smaller absolute leaky score (66.85% vs MAET's 71.45%) is consistent with DAMS-GCT having larger variance and different inductive biases, not a qualitatively different leakage mechanism. Confirms the dissertation's core finding: the ~18–25pp inflation is driven entirely by the block_size protocol, not any architectural property.
+  | Metric | Value |
+  |---|---|
+  | Mean accuracy | **44.03% ± 6.65%** |
+  | vs honest MAET baseline (48.25%) | −4.22pp |
+  | vs prior standalone honest DAMS-GCT run (42.34%) | +1.69pp (consistent, within noise) |
+
+- **Dual-protocol summary:**
+
+  | Model | Leaky (b44) | Honest (b64) | Inflation |
+  |---|---|---|---|
+  | MAET (paper_equation) | 71.45% ± 3.72% | 48.25% ± 8.13% | +23.20pp |
+  | DAMS-GCT | 66.85% ± 4.02% | 44.03% ± 6.65% | +22.82pp |
+
+- **Interpretation:** Leakage inflation is ~23pp for both models — nearly identical regardless of architecture. DAMS-GCT's lower absolute scores on both protocols (vs MAET) confirm that increased model complexity does not recover any of the honest-protocol gap. This is the cleanest possible confirmation of the dissertation's core finding: the ~18–25pp inflation is entirely a property of the block_size evaluation protocol, not of architecture.
