@@ -476,3 +476,20 @@ Evaluated the DAMS-GCT architecture using a custom adapter wrapping the native c
   | DAMS-GCT | 66.85% ± 4.02% | 44.03% ± 6.65% | +22.82pp |
 
 - **Interpretation:** Leakage inflation is ~23pp for both models — nearly identical regardless of architecture. DAMS-GCT's lower absolute scores on both protocols (vs MAET) confirm that increased model complexity does not recover any of the honest-protocol gap. This is the cleanest possible confirmation of the dissertation's core finding: the ~18–25pp inflation is entirely a property of the block_size evaluation protocol, not of architecture.
+
+## 18 Jul 2026 — WI-1: Feature C (Band-Graph Tokenizer) kill-gate — NULL result
+
+- **Smoke job 35871559** — 3 subjects × 3 seeds × block_size 44+64, `band_graph` vs `paper_equation` baseline.
+
+- **Kill-gate results (block_size=44):**
+
+  | Variant | Seed 0 | Seed 1 | Seed 2 | Mean | Seed std |
+  |---|---|---|---|---|---|
+  | paper_equation (baseline) | 60.73% | 67.28% | 67.43% | 65.15% | ±3.83pp |
+  | band_graph (Feature C) | 58.59% | 65.39% | 64.65% | 62.88% | ±3.52pp |
+
+  Delta: **−2.27pp** (band_graph below baseline). Per-subject direction: 1/3 positive (subj 3 only, +1.41pp).
+
+- **Kill-gate verdict: KILL** — fails both conditions (delta < seed_std; positive in only 1/3 subjects). 20-subject full evaluation not run.
+
+- **Interpretation:** Band-Graph Tokenizer provides no improvement over the flat PaperMultiViewEmbedding tokenizer under the leaky protocol. The spatial GNN over electrode positions appears redundant with what MAET's self-attention already learns from the flat DE feature representation. Fourth null result in Phase-2 feature experiments (after SSL pretraining, DAMS-GCT, band-channel SE gate). **All Phase-2 and feature experiments complete — project moves to dissertation write-up (W6) only.**
