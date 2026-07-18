@@ -427,3 +427,39 @@ Evaluated the DAMS-GCT architecture using a custom adapter wrapping the native c
 - **Archival:** Officially archived the disjoint `path_a_labram` (deleted) and `path_b_pretraining` instances, abstracting them onto a singular root pipeline.
 - **Reproducibility documentation:** Documented the exact execution sequence to regenerate Findings 1-4 via a distinct `REPRODUCE.md` markdown guide.
 - **Local Environment Verification:** Bootstrapped `verify_install.py` to allow the environment framework to be evaluated locally via synthetic node evaluation without requiring the remote SEED-VII data bindings to succeed.
+
+## 12–13 Jul 2026 — Supervisor side-quest: Feature B (band-channel SE gate) kill-gate — NULL result
+
+- **Task reframe:** Supervisor-directed exercise to accept the leaky protocol (block_size=44, 71.45%) as the working baseline and add a novel architectural feature to beat it, framed as an additional leakage-robustness diagnostic rather than a leaderboard chase. Full plan: `/Users/v1cky1611/.claude/plans/act-like-a-researcher-velvet-wind.md`.
+- **Council process:** Four advisory perspectives (methodologist, EEG domain expert, ML architect, red-team skeptic) vetted candidate features. Chose **Feature B — spectral-spatial band-channel squeeze-excite attention** on the EEG DE features (5 bands × 62 channels), near-identity init, ~1k params. Feature A (within-clip temporal-context module) held as a follow-up "leakage-exploitation ceiling" control.
+- **Implementation:** `BandChannelSEGate` in `experiments/maet_repro_ablation/paper_equation_maet/band_attention.py`; wired into `PaperEquationMAET` via `use_band_se` config flag; registered as `band_se` variant in `run_ablation.py::build_model` and `run_partial_leakage.py --model-variant`. 4 new unit tests, all passing.
+- **Kill-gate smoke test (3 subjects × 3 seeds, block_size=44, job 35729917 → resumed as 35732552 after preemption):**
+
+  | Variant | Seed 0 | Seed 1 | Seed 2 | Mean | Seed std |
+  |---|---|---|---|---|---|
+  | paper_equation (baseline) | 60.73% | 66.28% | 68.03% | 65.02% | ±3.8pp |
+  | band_se (Feature B) | 60.71% | 64.29% | 66.83% | 63.94% | ±3.1pp |
+
+- **Finding:** Null — band_se is 1.07pp *lower* than baseline, inside seed noise. 2 of 3 subjects show band_se underperforming individually; no consistent positive signal. Per the council-mandated kill-gate rule, the 20-subject full dual-protocol evaluation was **not** run — this would have spent HPC budget chasing noise. Consistent with the project's other Phase-2 null results (DAMS-GCT, SSL pretraining, IA-MAET, class-weighted CE): band-channel attention appears redundant with what the transformer's self-attention already learns on this data.
+
+## 16 Jul 2026 — Feature C (Band-Graph Tokenizer) + DAMS-GCT dual-protocol eval scaffolded
+
+- **DAMS-GCT leaky gap filled (WI-0):** Wired `DAMSGCTAdapter` into `build_model` dispatcher as `dams_gct` variant; added to `run_partial_leakage.py` argparse choices. Created `scripts/dams_gct_leaky.slurm` to run block_size=44 (leaky) and block_size=64 (honest) back-to-back over 20 subjects — closes the comparison gap (DAMS-GCT was only ever run under the honest protocol at 42.34%).
+- **DAMS-GCT job 35849030 preempted after 1h** — no output saved; root cause: DAMS-GCT is ~12× slower than MAET (~24 min/subject), so 20-subject run needs ~8h/block-size, too long for one interruptible_gpu slot. Fixed `run_block_level` to write per-subject intermediate JSONs immediately after each subject completes (`out_dir/subjects/block_{tag}_subj{sid}.json`); resubmit loads completed subjects from disk and skips them. Resubmitted as job 35865318 reusing same output dir.
+- **Feature C (Band-Graph Tokenizer) implemented:** New `experiments/maet_repro_ablation/paper_equation_maet/band_graph.py` — `BandGraphTokenizer` replaces the flat `PaperMultiViewEmbedding` EEG tokenizer with a per-frequency-band spatial GNN (2-layer GCN + SpatialAttention pool per band → 5 band-tokens = MAET's 5 view-tokens). Adjacency: `nn.Parameter(5,62,62)` initialised from electrode-distance Gaussian prior (`channel_62_pos.locs`), learnable thereafter; falls back to identity+noise if locs absent. Wired into `PaperEquationMAET` as `use_band_graph` flag; registered as `band_graph` variant in `build_model`. Kill-gate smoke job: `scripts/band_graph_smoke.slurm` (3 subj × 3 seeds × block 44+64 vs `paper_equation`). CPU shape tests: `tests/maet_repro_ablation/test_band_graph_variant.py` (6 tests).
+
+## 18 Jul 2026 — WI-0: DAMS-GCT dual-protocol evaluation completed (block_size=44) + block_size=64 in progress
+
+- **Block_size=44 (leaky protocol) — COMPLETE, all 20 subjects:**
+
+  | Metric | Value |
+  |---|---|
+  | Mean accuracy | **66.85% ± 4.02%** |
+  | vs leaky MAET baseline (71.45%) | −4.60pp |
+  | vs honest DAMS-GCT prior run (42.34%) | +24.51pp inflation |
+
+  Per-subject range: 60.8% (subj 9) – 73.8% (subj 12). All 20 subject JSONs in `runs/dams_gct_leaky_35849030/dams_gct_block44_seed42/subjects/`.
+
+- **Block_size=64 (honest protocol) — 13/20 subjects complete, job 35865318 cancelled at time limit.** Partial mean (subj 1–13): ~44.1%, consistent with the prior standalone honest run at 42.34%. Job 35870232 resubmitted; will resume at subject 14.
+
+- **Interpretation:** DAMS-GCT shows the same leakage-inflation pattern as all MAET variants — leaky protocol inflates accuracy by ~25pp regardless of architecture. The smaller absolute leaky score (66.85% vs MAET's 71.45%) is consistent with DAMS-GCT having larger variance and different inductive biases, not a qualitatively different leakage mechanism. Confirms the dissertation's core finding: the ~18–25pp inflation is driven entirely by the block_size protocol, not any architectural property.
