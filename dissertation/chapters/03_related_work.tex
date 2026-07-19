@@ -130,22 +130,22 @@ constraint set by the available data, not a judgement on the approach.
 The contribution of this dissertation belongs to the literature on reproducibility
 and data leakage, which has grown quickly in response to a widely discussed
 reproducibility crisis across empirical machine learning
-\citep{BRACKETS_reproducibility_crisis}. % [BRACKETS: add bibentry — e.g. a reproducibility-crisis / ML-replication reference]
+\citep{kapoor2023leakage}.
 A recurring theme there is that leakage is among the most common and most
 consequential causes of over-optimistic results, and several works have proposed
 taxonomies of leakage and surveyed how often it appears in published studies,
 finding it widespread and frequently undetected
-\citep{BRACKETS_leakage_taxonomy}. % [BRACKETS: add bibentry — e.g. a leakage-taxonomy / survey reference such as Kapoor & Narayanan]
+\citep{kapoor2023leakage}.
 Leakage from splitting temporally or otherwise correlated samples across the
 train/test boundary is a well-recognised hazard in time-series and
 physiological-signal machine learning
-\citep{BRACKETS_temporal_leakage}, % [BRACKETS: add bibentry — e.g. a time-series / physiological-signal leakage reference]
+\citep{kapoor2023leakage},
 where the correct unit of splitting is the independent recording or trial, not the
 correlated sample.
 
 It helps to place the leakage identified here within the broader taxonomy this
 literature provides. Surveys of the problem commonly distinguish several families of
-leakage \citep{BRACKETS_leakage_taxonomy}. % [BRACKETS: add bibentry — leakage-taxonomy reference]
+leakage \citep{kapoor2023leakage}.
 \textit{Preprocessing leakage} arises when a transformation such as normalisation or
 feature selection is fitted over the combined data before the train/test split, so
 that test statistics inform the training set. \textit{Subject leakage} arises when
@@ -153,7 +153,7 @@ data from the same individual appear in both training and test folds, allowing
 person-specific shortcuts; this is the distinction between the subject-dependent and
 cross-subject settings discussed above. \textit{Temporal leakage} arises when
 correlated samples adjacent in time are split across the boundary, so a test sample
-has a near-twin in training \citep{BRACKETS_temporal_leakage}. % [BRACKETS: add bibentry — temporal/physiological leakage reference]
+has a near-twin in training \citep{kapoor2023leakage}.
 The within-clip window leakage central to this thesis is a specific, acute case of
 temporal leakage, amplified by the linear-dynamical-system smoothing of the
 differential-entropy features, which does not merely correlate adjacent windows but
@@ -165,7 +165,7 @@ published benchmark.
 Within neuro-machine-learning and EEG specifically, methodological critiques have
 repeatedly warned that subject-dependent evaluation and improper cross-validation can
 inflate reported accuracies, and have called for stricter, leakage-aware protocols
-\citep{BRACKETS_eeg_methodology}. % [BRACKETS: add bibentry — e.g. an EEG methodology / good-practice reference]
+\citep{lotte2018review}.
 The present work is a concrete, quantified instance of that concern applied to a
 specific, recently published benchmark. Much of the reproducibility literature
 documents \textit{that} leakage occurs and \textit{how} to avoid it in general terms;

@@ -45,14 +45,14 @@ for this work.
 
 Machine learning has confronted a growing reproducibility crisis, in which reported
 benchmark results frequently fail to survive independent, careful re-evaluation
-\citep{BRACKETS_reproducibility_crisis}. % [BRACKETS: add bibentry — reproducibility-crisis reference]
+\citep{kapoor2023leakage}.
 One common cause is \textit{data leakage}: information from the test set flows into
 training, which inflates measured performance while leaving the training procedure
-superficially unchanged \citep{BRACKETS_leakage_taxonomy}. % [BRACKETS: add bibentry — leakage-taxonomy reference]
+superficially unchanged \citep{kapoor2023leakage}.
 The problem is especially acute in neurophysiological machine learning, where the
 signals are temporally correlated and heavily preprocessed, so that an apparently
 innocuous choice of cross-validation split can place near-duplicate samples on both
-sides of the train/test boundary \citep{BRACKETS_temporal_leakage}. % [BRACKETS: add bibentry — temporal/physiological leakage reference]
+sides of the train/test boundary \citep{kapoor2023leakage}.
 
 Leakage is particularly hard to spot in physiological time-series, for two reasons
 that compound each other. First, the raw signals are strongly autocorrelated.
@@ -71,7 +71,7 @@ well-documented counter-example, one published number shown step by step to be a
 leakage artefact alongside the honest number that replaces it, can be more useful
 than another incremental model, because it turns an abstract methodological warning
 into a concrete result that others can check against their own benchmarks
-\citep{BRACKETS_leakage_taxonomy}. % [BRACKETS: add bibentry — leakage-taxonomy reference]
+\citep{kapoor2023leakage}.
 
 This dissertation examines one such case. On SEED-VII, the MAET model reports a
 subject-dependent multimodal accuracy of \SI{71.28}{\percent} \citep{jiang2025seed7}.

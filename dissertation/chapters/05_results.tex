@@ -50,6 +50,10 @@ per-subject validation sets, which make early stopping halt training too soon
 relative to the fixed-epoch schedule. Both numbers sit far below
 \SI{71.28}{\percent}, and both are consistent with the leakage curve of
 Section~\ref{sec:res-cliff}, which is measured against the paper-faithful baseline.
+It is worth noting that the headline \SI{53.40}{\percent} figure is a single-seed
+result, whereas the robustness-check \SI{48.20}{\percent} is averaged over three
+fixed seeds; the five-percentage-point gap between the two therefore includes both a
+methodological difference and a modest seed-variance component.
 
 Two further checks confirm that the shortfall is not an implementation defect.
 First, an oracle-over-the-hyperparameter-grid ceiling, selecting the best of the

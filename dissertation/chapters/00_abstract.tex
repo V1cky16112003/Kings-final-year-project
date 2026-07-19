@@ -1,4 +1,42 @@
-% TODO: Abstract (excluded from main-body word count). Draft last.
+% Abstract (excluded from main-body word count).
 \chapter*{Abstract}
 \addcontentsline{toc}{chapter}{Abstract}
-% TODO
+
+This dissertation investigates the reproducibility of a published benchmark in
+multimodal EEG--eye emotion recognition. The model under study, the Multimodal
+Adaptive Emotion Transformer (MAET), reports a subject-dependent accuracy of
+\SI{71.28}{\percent} on the SEED-VII dataset. Careful re-evaluation under a
+corrected, leak-free evaluation protocol yields \SI{53.40}{\percent} $\pm$
+\SI{9.77}{\percent}. A five-phase investigation traces the entire 18 percentage
+point gap to within-clip window-level train/test leakage introduced by the
+linear-dynamical-system smoothing of the differential-entropy features.
+
+The investigation rules out, in turn, architecture differences ($\approx$0.5\,pp
+effect), feature-pipeline errors, and hyperparameter choices (oracle ceiling
+\SI{58.21}{\percent}). Splitting folds at individual-window granularity produces
+\SI{100}{\percent} accuracy, proving near-duplication of adjacent windows within a
+clip. A partial-leakage block-size sweep over all 20 subjects then quantifies the
+relationship: accuracy rises from the honest baseline to the paper's target through
+a sharp cliff between block sizes 44 and 64 (a $\approx$23 percentage point drop).
+The reported \SI{71.28}{\percent} is reproduced to within 0.17 percentage points at
+block size $\approx$44, equivalent to $\approx$\SI{176}{\second} of leaked temporal
+context per split boundary. Paired Wilcoxon tests confirm the leakage effect across
+all 20 subjects ($W=0$, $p < 2\times10^{-6}$, Cohen's $d = 3.72$).
+
+A leakage-robustness study evaluates three mechanistically independent approaches
+--- self-supervised masked-feature pretraining, the DAMS-GCT graph-convolutional
+model, and an intensity-aware MAET variant --- all under the honest protocol. All
+three produce null results and converge in the \SIrange{42}{48}{\percent} range,
+confirming that the honest ceiling of \SIrange{53}{58}{\percent} is a property of
+the differential-entropy feature set and the clip-level evaluation protocol, not of
+the model architecture. Protocol-induced inflation is $+23.19$\,pp for MAET and
+$+22.82$\,pp for DAMS-GCT --- near-identical across architecturally unrelated
+models, reinforcing the partitioning-scheme diagnosis.
+
+The dissertation's practical output includes a CPU-only interactive demonstrator
+with Monte-Carlo dropout uncertainty, a full reproduction guide, and a consolidated
+codebase with pinned seeds and documented evaluation paths. The central contribution
+is a quantified, step-by-step account of how a published benchmark figure is
+produced and why it is an artefact: the reported \SI{71.28}{\percent} is
+recoverable only at a single fragile operating point on an accuracy cliff, which is
+precisely how an evaluation-leakage artefact behaves.
