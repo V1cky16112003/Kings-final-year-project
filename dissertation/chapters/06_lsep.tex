@@ -1,0 +1,125 @@
+% =====================================================================
+%  Chapter 6 — Legal, Social, Ethical and Professional Issues
+%  References the BCS Code of Conduct and IET Rules of Conduct.
+% =====================================================================
+\chapter{Legal, Social, Ethical and Professional Issues}
+\label{ch:lsep}
+
+This chapter examines the legal, social, ethical and professional dimensions of the
+work. Because the project analyses human physiological signals and questions the
+credibility of a published benchmark, it engages both the governance of sensitive
+biometric data and the professional duty of honest reporting. The discussion is
+related throughout to the British Computer Society (BCS) Code of Conduct and the
+Institution of Engineering and Technology (IET) Rules of Conduct, which set out the
+professional standards the author is expected to meet.
+
+\section{Data Governance and Informed Consent}
+\label{sec:lsep-consent}
+
+The project uses the SEED-VII dataset \citep{jiang2025seed7}, which contains
+electroencephalography and eye-tracking recordings from human participants exposed to
+emotionally evocative stimuli. No new data were collected; all analysis was performed
+on the pre-existing, de-identified feature representations distributed with the
+dataset. Responsibility for the primary ethical approval, participant recruitment and
+informed consent therefore rests with the dataset's originators, who obtained
+recordings under their institution's ethical governance
+% [BRACKETS: confirm SEED-VII consent/ethics details from the dataset EULA / release documentation]
+. The author's obligations are secondary but real: to use the data only within the
+terms of its licence, to restrict access to authorised systems, and not to attempt to
+re-identify participants. These obligations were respected throughout. The raw
+signals were never handled, and the data stayed within the project's secured compute
+environment. Using a third-party dataset strictly within its licensed terms is part
+of acting within the limits of one's authority and respecting the rights of others,
+consistent with the BCS Code of Conduct's provisions on lawfulness and duty to
+relevant authority
+% [BRACKETS: cite specific BCS clause — Public Interest / Duty to Relevant Authority]
+.
+
+\section{Privacy of Physiological and Affective Signals}
+\label{sec:lsep-privacy}
+
+Electroencephalography and eye-tracking data are sensitive in a way that ordinary
+behavioural data are not. They are \textit{biometric}, in that patterns of neural and
+oculomotor activity can be person-specific, and they are \textit{affective}, in that
+they encode inferred emotional states the individual may not have chosen to disclose.
+Under data-protection law such signals attract heightened protection as a special
+category of personal data
+% [BRACKETS: cite the applicable data-protection instrument, e.g. UK GDPR special-category provisions]
+, and their misuse carries a greater risk of harm. Even the de-identified
+differential-entropy features used here are not wholly free of risk, because
+subject-dependent models are, by construction, tuned to individual physiological
+signatures. The project reduces these risks by working only with de-identified
+features, by not linking them to any external identifier, and by building a
+demonstrator that operates on saved example windows rather than on live or
+re-identifiable recordings. Handling personal data with due care for privacy and
+security reflects the professional competence and diligence expected under both the
+BCS Code of Conduct and the IET Rules of Conduct
+% [BRACKETS: cite specific IET clause — professional competence / regard for security and privacy]
+.
+
+\section{Societal Risks of Automated Emotion Recognition}
+\label{sec:lsep-society}
+
+Automated emotion recognition is a dual-use technology, and its societal risks
+deserve explicit acknowledgement independent of the academic purpose of this work.
+Deployed without safeguards, such systems could enable covert emotional
+\textit{surveillance}, inferring the affective states of individuals without their
+knowledge or consent; they could support \textit{manipulation}, for instance by
+adapting persuasive content to a detected emotional state; and they raise serious
+concerns about \textit{bias and fairness}, because a model trained on a limited
+demographic, here a cohort of 20 subjects, may perform unequally across populations
+that differ in physiology, culture or expressive norms. There is also a more basic
+scientific caution: the mapping from physiological signals to discrete emotions is
+neither universal nor fully validated, so confident deployment risks lending a veneer
+of objectivity to inferences that are inherently uncertain. This project deploys no
+such system. It is a research and reproducibility study, and its demonstrator is an
+offline viva artefact rather than an operational tool. The honest-reporting stance of
+the work is itself a partial safeguard: by showing that reported accuracies on this
+benchmark are inflated, the thesis discourages the premature deployment of
+over-claimed emotion-recognition systems. Having due regard for the legitimate rights
+of third parties and for the wider public interest, including the avoidance of harm,
+is a central principle of the BCS Code of Conduct's public-interest section
+% [BRACKETS: cite specific BCS clause — Public Interest]
+and of the IET's requirement to hold paramount the health, safety and wellbeing of
+the public
+% [BRACKETS: cite specific IET clause — public interest / safety]
+.
+
+\section{Reproducibility and Honest Reporting as Professional Integrity}
+\label{sec:lsep-integrity}
+
+The professional issue most directly engaged by this dissertation is the duty of
+honesty and integrity in reporting results. The core contribution, showing that a
+published \SI{71.28}{\percent} benchmark is reproducible only through an
+evaluation-leakage artefact and establishing an honest leak-free baseline of about
+\SIrange{53}{58}{\percent}, is itself an exercise in the integrity that professional
+codes require. Both the BCS Code of Conduct and the IET Rules of Conduct oblige
+members to act with integrity, to avoid misleading claims about their own work or the
+work of others, and to acknowledge limitations and criticism honestly
+% [BRACKETS: cite specific BCS clause — Professional Integrity / Competence; and IET clause — integrity / not misleading]
+. This principle cuts two ways here. Outwardly, a critique of another team's
+published result must be advanced carefully, on evidence rather than assertion, and
+without impugning the integrity of the original authors: the thesis is explicit that
+the leakage is most plausibly an inadvertent, undocumented protocol choice, not
+misconduct, and it presents a reproducible evidentiary chain rather than a bare
+accusation. Inwardly, the same duty governs the author's own results: the negative
+and null findings, the Phase-2 methods that failed to recover the leaked accuracy and
+the fragility of the crossing point, are reported as prominently as the positive ones,
+and every uncertain figure is flagged rather than presented with false precision.
+Honest reporting of null results and limitations is not just good science; it is a
+professional obligation, and it is the ethical backbone of the dissertation.
+
+\section{Professional Conduct in Practice}
+\label{sec:lsep-practice}
+
+Finally, the day-to-day conduct of the project reflected the competence and diligence
+expected of a computing professional. Experimental protocols were documented so that
+results could be reproduced independently; the exact-replication reference
+implementation was never modified, so that observed effects could be attributed
+correctly; dependencies, seeds and evaluation paths were pinned and recorded; and
+claims were tied to logged experimental evidence rather than to recollection. These
+practices put into effect the BCS and IET requirements to maintain professional
+competence, to work with due care, and to keep accurate records
+% [BRACKETS: cite specific BCS/IET clauses — competence and due care]
+, and they are how the ethical commitments described above were honoured rather than
+merely asserted.

@@ -1,0 +1,188 @@
+% =====================================================================
+%  Chapter 2 — Background
+%  Technical grounding for a reader who knows machine learning but not
+%  affective EEG. Citation keys map to [AUTHOR, YEAR] placeholders.
+% =====================================================================
+\chapter{Background}
+\label{ch:background}
+
+This chapter gives the technical grounding needed for the rest of the
+dissertation. It assumes familiarity with machine learning but not with affective
+neurophysiology. It covers how emotions are represented, how electroencephalography
+and its differential-entropy features work, why the temporal smoothing applied to
+those features matters for the later leakage finding, what the eye-tracking modality
+adds, the transformer mechanisms behind the model, data leakage in cross-validation,
+and the evaluation metrics used throughout.
+
+\section{Representing Emotion}
+\label{sec:bg-emotion}
+
+Two broad traditions describe human affect. The \textit{discrete} view, associated
+with basic-emotion theory \citep{ekman1992argument}, holds that a small set of
+categorical emotions, typically happiness, sadness, fear, disgust, surprise and
+anger, are universal and neurophysiologically distinct. The \textit{dimensional}
+view instead places affect in a continuous low-dimensional space, most commonly the
+valence--arousal plane of the circumplex model \citep{russell1980}, where valence
+captures the pleasant--unpleasant axis and arousal the calm--excited axis. The two
+views are complementary rather than contradictory: discrete emotions can be located
+as regions within the dimensional space, and arousal in particular is a useful lens
+for interpreting which categories are easier or harder to distinguish from
+physiological signals.
+
+SEED-VII \citep{jiang2025seed7} adopts the discrete formulation with seven classes:
+the six basic emotions plus a neutral reference state, indexed happy, sad, fear,
+disgust, surprise, anger and neutral. A discrete, seven-class target frames the
+recognition problem as multi-class classification, which motivates the metrics of
+Section~\ref{sec:bg-metrics} and makes class imbalance a first-order concern, because
+the dataset allocates 12 clips to each non-neutral emotion but only 8 to neutral.
+
+\section{Electroencephalography and Differential-Entropy Features}
+\label{sec:bg-eeg}
+
+Electroencephalography (EEG) measures the electrical activity of the brain
+non-invasively through electrodes placed on the scalp, recording microvolt-scale
+fluctuations that reflect the summed post-synaptic potentials of large neuronal
+populations. In SEED-VII the signal is captured over 62 channels. Raw EEG is rarely
+used directly for emotion recognition; instead the signal is decomposed into
+canonical frequency bands, delta, theta, alpha, beta and gamma, because distinct
+bands are associated with distinct cognitive and affective processes, and band power
+is a more stable and discriminative descriptor than the raw waveform
+\citep{zheng2015investigating}.
+
+The specific feature used here is \textit{differential entropy} (DE)
+\citep{duan2013differential}. For a band-limited signal segment that is
+approximately Gaussian, the differential entropy reduces to a simple function of the
+segment variance, given in Equation~\ref{eq:de} of Chapter~\ref{ch:approach}; it is
+therefore monotonically related to the logarithm of band power and inherits band
+power's discriminative properties while compressing the dynamic range in a way that
+suits neural-network training. DE has become the de facto standard descriptor for
+affective EEG on the SEED family of datasets \citep{zheng2015investigating}.
+Computing one DE value per channel and per band over each analysis window yields a
+feature of dimension $62 \times 5 = 310$; this 310-dimensional vector, one per
+four-second window, is the EEG representation used throughout the project. The
+project has access only to these DE features, not to the underlying raw EEG, and this
+constraint later scopes out raw-signal foundation models
+(Section~\ref{sec:approach-repro}).
+
+\section{Temporal Smoothing with a Linear Dynamical System}
+\label{sec:bg-lds}
+
+DE features computed from short, non-overlapping windows are noisy, because each
+window sees only a brief slice of an ongoing emotional response. To suppress this
+noise, the SEED pipeline smooths the DE time-series with a \textit{linear dynamical
+system} (LDS) \citep{shi2013eeg}. An LDS models the true affective state as a latent
+variable that evolves slowly and smoothly over time, and treats each observed DE
+window as a noisy measurement of that latent state. Filtering the sequence through
+the model replaces each raw window with an estimate that borrows strength from its
+temporal neighbours, giving a much cleaner feature trajectory that improves
+classification accuracy under conventional evaluation.
+
+Smoothing is introduced here, ahead of the methodology, because it is where the
+central finding of the dissertation begins. By construction, LDS smoothing couples
+each window to those adjacent to it in time: neighbouring windows within the same
+video clip are pulled toward a shared underlying estimate and become
+\textit{near-duplicate} vectors. The operation that makes the features cleaner also
+makes windows from the same clip highly redundant. As Chapters~\ref{ch:approach}
+and~\ref{ch:results} show, this redundancy is harmless under a clip-level evaluation,
+but it becomes a severe source of train/test leakage as soon as windows from one clip
+are allowed to fall on both sides of a cross-validation split. Temporal smoothing and
+within-clip redundancy are, in effect, the same property seen from two directions.
+
+\section{Eye-Tracking Features}
+\label{sec:bg-eye}
+
+Alongside EEG, SEED-VII records eye-tracking signals, summarised as a
+33-dimensional vector of eye-movement statistics per window, for example measures
+derived from pupil diameter, fixation, saccade and blink behaviour. These features
+capture overt, peripheral correlates of affect and attention, governed by partly
+different physiological mechanisms from the cortical activity measured by EEG.
+Because the two modalities are only partially correlated, they complement each
+other: eye-movement statistics can disambiguate emotional states that look similar in
+band-power space, and fusing EEG with eye signals has been shown to outperform either
+modality alone \citep{zheng2019emotiometer}. One asymmetry is worth noting here and
+is revisited as future work: the eye features are not subjected to the same LDS
+smoothing as the DE features, so they should be less prone to the within-clip
+redundancy discussed above.
+
+\section{Transformers and Attention}
+\label{sec:bg-transformer}
+
+The model replicated in this project is built from transformer blocks
+\citep{vaswani2017attention}. The core operation is \textit{self-attention}, in
+which every element of an input sequence computes a weighted combination of all
+elements, with the weights determined by learned query--key compatibilities; this
+lets the model relate distant parts of the input without the locality constraints of
+convolution. \textit{Multi-head} attention runs several such attention operations in
+parallel over learned projections of the input, allowing different heads to
+specialise in different relationships, before recombining their outputs. Each block
+interleaves attention with a position-wise feed-forward network and uses residual
+connections and normalisation to remain trainable at depth.
+
+Transformers were adapted from sequences to fixed-dimensional inputs by treating a
+small set of learned or projected tokens as the sequence, a design popularised for
+images \citep{dosovitskiy2021image}. A recurring device from that line of work,
+used by the model here, is the \textit{classification token} (\textbf{CLS}): a
+dedicated token is prepended to the sequence, attends to all the content tokens
+through the transformer stack, and its final representation is used as the pooled
+summary passed to the classifier. Self-attention, multi-head attention and
+\textbf{CLS}-token pooling are enough to follow the MAET architecture described in
+Section~\ref{sec:approach-maet}, where separate token sequences are formed for the
+EEG and eye modalities and their \textbf{CLS} tokens are fused before classification.
+
+\section{Cross-Validation and Data Leakage}
+\label{sec:bg-leakage}
+
+Cross-validation estimates how well a model generalises by repeatedly partitioning
+the data into training and held-out test folds and averaging the held-out
+performance. Its validity rests on one assumption: that the test fold is genuinely
+independent of the training fold, so that test performance reflects generalisation to
+unseen data rather than recall of seen data. \textit{Data leakage} is any violation
+of that assumption, any pathway by which information about the test set reaches the
+model. Leakage inflates measured performance, sometimes dramatically, while leaving
+the training procedure superficially unchanged. That is what makes it dangerous: the
+numbers look excellent because the evaluation is broken.
+
+Leakage takes several forms relevant to this work. \textit{Preprocessing leakage}
+occurs when a transformation such as feature standardisation is fitted over the
+whole dataset before splitting, so that test-set statistics inform the training
+data. \textit{Selection leakage} occurs when the test fold is consulted for model
+selection, for example by early-stopping on it. The form most central to this
+dissertation is \textit{sample-correlation leakage}: when individual samples are not
+independent but temporally or otherwise correlated, splitting them at the wrong
+granularity places near-identical samples on both sides of the train/test boundary,
+so the model can score high test accuracy by memorising training examples. This
+danger is acute precisely when features are temporally smoothed. As
+Section~\ref{sec:bg-lds} explained, LDS smoothing makes DE windows within a clip
+near-duplicates, so a subject-dependent cross-validation that splits at the window
+level rather than the clip level scatters those near-duplicates across folds and
+leaks the test labels. Subject-dependent evaluation on smoothed physiological
+features is therefore unusually exposed to sample-correlation leakage, and guarding
+against it means splitting at the level of the independent unit, the video clip,
+rather than the correlated window. This principle governs the methodology of
+Chapter~\ref{ch:approach} and is the mechanism behind the results of
+Chapter~\ref{ch:results}.
+
+\section{Evaluation Metrics}
+\label{sec:bg-metrics}
+
+The headline metric for a multi-class problem is \textit{accuracy}, the proportion
+of windows classified correctly. Accuracy alone is misleading under class
+imbalance, because a classifier can score well by favouring frequent classes; in
+SEED-VII the neutral class is under-represented relative to the emotion classes. The
+\textit{macro-averaged F1} score addresses this by computing the F1 score (the
+harmonic mean of precision and recall) separately for each class and averaging with
+equal weight, so that a rarely-seen or poorly-recognised class contributes as much
+as a common one. Reporting macro-F1 and per-class recall alongside accuracy
+therefore gives a faithful picture of whether performance is broad-based or
+concentrated on easy classes, and it is the reason those metrics accompany every
+result in Chapter~\ref{ch:results}.
+
+A separate axis of quality is \textit{calibration}: whether a model's stated
+confidence matches its empirical accuracy, so that predictions made with 70\,\%
+confidence are correct about 70\,\% of the time. Calibration is quantified by the
+\textit{expected calibration error} (ECE), which bins predictions by confidence and
+averages the absolute gap between confidence and accuracy within each bin, and it is
+visualised with reliability diagrams. Calibration matters for the deployable
+demonstrator, where a trustworthy confidence signal, obtained here through
+Monte-Carlo dropout \citep{gal2016dropout}, is more useful than a bare prediction. It
+is revisited in Section~\ref{sec:res-demo}.

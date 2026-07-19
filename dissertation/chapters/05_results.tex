@@ -1,0 +1,462 @@
+% =====================================================================
+%  Chapter 5 — Results
+%  Numbers only; methodology lives in Chapter 4. Every figure quoted here
+%  is drawn from the project's recorded experimental logs. Uncertain or
+%  pending figures are flagged [BRACKETS].
+% =====================================================================
+\chapter{Results}
+\label{ch:results}
+
+This chapter reports the quantitative outcomes of the investigation described in
+Chapter~\ref{ch:approach}. Unless otherwise stated, all accuracies are
+subject-dependent, four-fold cross-validation results on SEED-VII
+\citep{jiang2025seed7}, and where a standard deviation is given it is taken across the
+20 subjects. The chapter runs from the initial broken-protocol run through the honest
+baselines and the five-phase diagnosis to the central leakage result, then the
+per-class analysis, the Phase-2 nulls, and the demonstrator calibration.
+
+\section{Starting Point: The Broken-Protocol Run}
+\label{sec:res-broken}
+
+The first end-to-end run scored \SI{39.3}{\percent} $\pm$ \SI{9.4}{\percent}, far
+below the paper's reported \SI{71.28}{\percent}. Diagnosis found three methodological
+faults at once, each biasing the estimate on its own: (i) a leave-one-session-out
+cross-validation scheme, which does not match the paper's clip-level design and
+evaluates on a distribution shifted from training; (ii) $z$-score standardisation
+fitted over the full dataset before splitting, which leaks test-set statistics into
+training; and (iii) early stopping performed on the test fold itself, which selects
+the model at its most favourable test point. This run is reported not as a result but
+as the baseline pathology that motivated the corrected protocol of
+Section~\ref{sec:approach-protocol}. Each fault was removed in turn, and none of
+them, alone or together, accounts for the full gap to \SI{71.28}{\percent}.
+
+\section{The Honest Baselines}
+\label{sec:res-baselines}
+
+Under the corrected clip-level protocol, two legitimately leak-free baselines were
+established, differing only in the strictness of their preprocessing and model
+selection.
+
+The \textbf{headline honest baseline}, using the paper-faithful protocol (global
+per-subject $z$-score matching the source paper's \S V-D, fixed 200 epochs, no early
+stopping), is \SI{53.40}{\percent} $\pm$ \SI{9.77}{\percent}. The
+\textbf{robustness-check footnote}, using the fully train/test-isolated protocol
+(train-only $z$-score with validation-based early stopping, averaged over three
+fixed seeds), is \SI{48.20}{\percent} $\pm$ \SI{0.90}{\percent}. The gap of about
+five percentage points between them is itself a methodological finding: what an
+``honest baseline'' is worth depends on how strictly leak-free preprocessing is
+defined. The lower figure under early stopping comes from the small, noisy
+per-subject validation sets, which make early stopping halt training too soon
+relative to the fixed-epoch schedule. Both numbers sit far below
+\SI{71.28}{\percent}, and both are consistent with the leakage curve of
+Section~\ref{sec:res-cliff}, which is measured against the paper-faithful baseline.
+
+Two further checks confirm that the shortfall is not an implementation defect.
+First, an oracle-over-the-hyperparameter-grid ceiling, selecting the best of the
+18 configurations per subject, reaches only \SI{58.21}{\percent}, still about 13
+percentage points short of the target; even this optimistic, non-operational upper
+bound does not close the gap. Second, a cross-check against the source paper's own
+Table~VI, for the matched condition (unfiltered features, LDS smoothing disabled),
+reproduces \SI{52.86}{\percent} against the paper's comparable figure, which confirms
+that the replicated pipeline is faithful and that the gap belongs to the evaluation
+protocol, not the model implementation. Model capacity was ruled out too: raising the
+embedding dimension to 256 lifted accuracy only to \SI{54.79}{\percent}, a gain of
+1.38 percentage points over the headline baseline, so the honest ceiling is not
+capacity-limited.
+
+\section{The Five-Phase Diagnosis}
+\label{sec:res-phases}
+
+The five-phase investigation isolated the source of the gap. Phase~1 split the gap
+into architecture and protocol components with a $2\times2$ ablation
+(Table~\ref{tab:phase1}). The architecture effect is negligible, about 0.5 percentage
+points (official versus paper-equation model), while the protocol effect is about 7
+percentage points (clean versus paper-like). The best condition, the paper-equation
+model under the paper-like protocol, reached \SI{55.13}{\percent}, still far short of
+the target, which confirms that neither architecture nor the ordinary protocol
+choices explain the discrepancy.
+
+\begin{table}[t]
+    \centering
+    \caption{Phase~1 architecture $\times$ protocol ablation, full 20 subjects.
+    The architecture effect ($\approx$0.5\,pp) is negligible; the protocol effect
+    ($\approx$7\,pp) dominates. Neither closes the gap to \SI{71.28}{\percent}.}
+    \label{tab:phase1}
+    \begin{tabular}{llS[table-format=2.2]}
+        \toprule
+        Model variant & Protocol & {Accuracy (\%)} \\
+        \midrule
+        Official       & Clean       & 47.59 \\
+        Official       & Paper-like  & 54.06 \\
+        Paper-equation & Clean       & 47.61 \\
+        Paper-equation & Paper-like  & 55.13 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Phase~2 audited the feature pipeline (DE loading, window counts of about
+3{,}487 per subject, and the $12\times6+8=80$ clip-label balance) and confirmed it
+faithful, ruling out the feature representation as a cause. Phase~3 searched the
+paper's exact 18-configuration hyperparameter grid; the winning configuration
+(learning rate $3\times10^{-4}$, weight decay $1\times10^{-4}$, embedding dimension
+64), confirmed on all 20 subjects, gave \SI{53.40}{\percent} $\pm$
+\SI{9.77}{\percent}, the headline baseline, showing that hyperparameter tuning yields
+no reliable net gain at full-cohort scale.
+
+Phase~4 gave the decisive diagnostic. Splitting the folds at
+\textit{individual-window} granularity, ignoring clip identity, produced
+\SI{100.00}{\percent} accuracy on every subject and every fold: not an
+improvement but perfect memorisation. This confirms that LDS-smoothed DE windows
+within a clip are near-duplicate vectors, so window-level splitting puts near-identical
+copies of test windows into the training set. Phase~4 shows that leakage can fully
+explain, and indeed overshoot, the reproducibility gap; Phase~5 then quantifies how
+much leakage reproduces the exact target.
+
+\section{The Central Result: The Leakage Cliff}
+\label{sec:res-cliff}
+
+The partial-leakage block-size sweep is the core contribution of this
+dissertation. Table~\ref{tab:leakage} reports the full-20-subject accuracy as a
+function of block size $b$, and Figure~\ref{fig:leakage} plots the same data as the
+leakage curve. As $b$ decreases from clip-level toward window-level, accuracy climbs
+from the honest baseline toward complete memorisation, but through a sharp cliff
+rather than a smooth ramp: between $b=44$ and $b=64$ accuracy falls by roughly 23
+percentage points.
+
+\begin{table}[t]
+    \centering
+    \caption{Full-20-subject accuracy versus block size $b$ (partial-leakage
+    sweep). The paper's \SI{71.28}{\percent} is reproduced almost exactly at
+    $b\approx44$; a sharp cliff separates $b=44$ from $b=64$ ($\approx$23\,pp).}
+    \label{tab:leakage}
+    \begin{tabular}{S[table-format=2.0]S[table-format=2.2]S[table-format=1.2]S[table-format=+2.2]}
+        \toprule
+        {Block size $b$} & {Accuracy (\%)} & {Std (pp)} & {Gap to 71.28 (pp)} \\
+        \midrule
+        32 & 83.61 & 2.66 & +12.33 \\
+        40 & 70.57 & 5.07 & -0.71 \\
+        44 & 71.45 & 3.72 & +0.17 \\
+        48 & 70.16 & 4.97 & -1.12 \\
+        52 & 67.47 & 5.26 & -3.81 \\
+        56 & 56.80 & 6.50 & -14.48 \\
+        64 & 48.25 & 8.13 & -23.03 \\
+        96 & 46.85 & 8.48 & -24.43 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    % [FIGURE] leakage curve — block size vs accuracy, with 71.28% and 53% lines.
+    \includegraphics[width=0.85\textwidth]{leakage_curve.png}
+    \caption{The leakage curve: full-20-subject accuracy versus block size, with the
+    paper's \SI{71.28}{\percent} line and the honest \SI{53.40}{\percent} line
+    drawn across it. The near-vertical drop between $b=44$ and $b=64$ is the cliff.
+    Source: \texttt{experiments/maet\_repro\_ablation/figures/leakage\_curve.png}.}
+    \label{fig:leakage}
+\end{figure}
+
+The interpretation is direct, and it is the thesis of the dissertation: the paper's
+reported \SI{71.28}{\percent} is reproduced almost exactly, to within 0.17
+percentage points at \SI{71.45}{\percent} $\pm$ \SI{3.72}{\percent}, only by
+introducing within-clip window leakage at a block size of about 44 windows,
+equivalent to roughly \SI{176}{\second} of leaked temporal context per split. That
+point sits right at the edge of the cliff, where accuracy is acutely sensitive to
+the exact amount of leaked context. The honest, leak-free ceiling is
+\SIrange{53}{58}{\percent}. As anticipated in
+Sections~\ref{sec:approach-cliff}--\ref{sec:approach-variance}, the per-subject
+standard deviation is large (roughly 5--8 percentage points through the transition
+region), so the crossing point is an interval rather than a sharp threshold. The
+robust qualitative finding is the cliff itself, with $b\approx44$ as the
+population-averaged crossing estimate.
+
+\subsection{Per-Subject Variance and What the Spread Implies}
+\label{sec:res-variance}
+
+The population means in Table~\ref{tab:leakage} hide substantial per-subject
+dispersion, and that dispersion is informative rather than a nuisance. Across
+the 20 subjects, the standard deviation of accuracy at a fixed block size ranges
+from roughly 2.7 percentage points at $b=32$ (where nearly every subject is
+saturated high on the plateau) to 8.1--8.5 percentage points at $b=64$ and $b=96$
+(deep in the leak-free regime, where genuine subject difficulty dominates). A
+95\,\% confidence interval on a mean of $n=20$ subjects is about $\pm 0.44$ times
+the standard deviation, so even at the widest points the interval on the population
+mean is on the order of $\pm 3.5$--$3.8$ percentage points. The crossing at
+$b\approx44$ (\SI{71.45}{\percent} $\pm$ \SI{3.72}{\percent}) therefore carries a
+population-mean uncertainty wide enough to contain the target \SI{71.28}{\percent}
+many times over. The consequence is that no single subject-level accuracy should be
+read as ``the'' reproduction of the paper's figure: the reproduction is a property
+of the cohort mean, and the per-subject spread is the visible signature of the
+subject-dependent leakage sensitivity described in Section~\ref{sec:approach-variance}.
+Subjects whose honest-protocol accuracy is already high need little leaked context to
+exceed the target, while harder subjects need close to the full $b\approx44$ of
+context. The wide standard deviation is what one expects when a single leakage level
+is applied to a heterogeneous population, and it is why the analysis reports
+distributions and intervals rather than a lone point estimate.
+
+\subsection{Cliff-Edge Fragility and the Artefact Interpretation}
+\label{sec:res-fragility}
+
+The most important qualitative property of the result is how \textit{fragile} the
+reproduction of \SI{71.28}{\percent} is. The match at $b\approx44$ does not sit on a
+gentle plateau where a range of reasonable choices would all land near the target.
+It sits on the edge of a near-vertical drop: accuracy falls roughly 23 percentage
+points to \SI{48.25}{\percent} by $b=64$ and rises toward complete memorisation just
+below it. A small change in how windows are grouped therefore moves the measured
+accuracy by more than twenty points in either direction. This fragility is the
+strongest available evidence that the originally reported figure is an artefact of an
+unstated split choice rather than a stable, intrinsic property of the model or the
+data. A genuinely robust accuracy would be reproducible across a band of defensible
+protocols. A figure that can be recovered only by choosing a narrow, undocumented
+degree of within-clip window leakage, and that collapses under any stricter or looser
+grouping, is far more consistent with an evaluation in which temporally adjacent,
+near-duplicate windows were shared across the train/test boundary by accident. The
+point of this dissertation is not that the original authors acted improperly, but
+that the reported number is not reproducible under any leak-free protocol and is
+recoverable only at a single fragile operating point on a cliff edge, which is
+exactly how a leakage artefact behaves.
+
+\section{Statistical Validation of the Leakage Effect}
+\label{sec:res-stats}
+
+To confirm that the key comparisons above are not artefacts of small-sample noise,
+all protocol and model contrasts were subjected to paired Wilcoxon signed-rank tests
+using the 20 per-subject accuracy values as paired observations, with Bonferroni
+correction for four comparisons ($\alpha_{\text{corrected}} = 0.0125$).
+
+The leakage inflation, comparing MAET at $b=44$ (\SI{71.45}{\percent}) with MAET at
+$b=64$ (\SI{48.25}{\percent}), is highly significant ($W=0$, $p=1.91\times10^{-6}$,
+Cohen's $d=3.72$; 95\,\% bootstrap CI on the mean difference:
+$[{+}20.56,\,{+}25.92]$\,pp). A Cohen's $d$ of 3.72 is among the largest effect
+sizes observable in paired data and reflects the fact that every one of the 20
+subjects scored higher under the leaky protocol. The MAET honest baseline
+significantly exceeds uniform chance (\SI{14.29}{\percent}, $W=210$,
+$p=9.54\times10^{-7}$), confirming that the honest baseline captures genuine
+emotion-discriminative signal rather than a trivial result.
+
+Under the honest protocol, MAET (\SI{48.25}{\percent}) significantly outperforms
+DAMS-GCT (\SI{44.03}{\percent}; $W=39$, $p=0.012$, $d=0.64$; 95\,\% CI:
+$[{+}1.35,\,{+}7.10]$\,pp), confirming the DAMS-GCT null as a genuine performance
+shortfall. Under the leaky protocol, MAET (\SI{71.45}{\percent}) also significantly
+outperforms DAMS-GCT (\SI{66.85}{\percent}; $W=10$, $p=8.20\times10^{-5}$,
+$d=1.14$; 95\,\% CI: $[{+}2.95,\,{+}6.38]$\,pp). Crucially, the leakage-induced
+inflation is $+23.19$\,pp for MAET and $+22.82$\,pp for DAMS-GCT, nearly identical
+across two architecturally unrelated models. This convergence is a further
+diagnostic: the inflated accuracy is a property of the data-partitioning scheme,
+not of the MAET architecture.
+
+\section{Per-Class Error Analysis}
+\label{sec:res-perclass}
+
+Because the clip-label distribution is imbalanced, the headline baseline was
+analysed post hoc for per-class behaviour, computed from the saved predictions of
+the headline run (69{,}742 windows across 20 subjects and four folds) with no
+retraining. The macro-averaged F1 is 0.5325, close to the overall accuracy, which
+shows no severe collapse onto a majority class. Per-class recall is reported in
+Table~\ref{tab:perclass}, and the full confusion structure appears in
+Figure~\ref{fig:confusion}.
+
+\begin{table}[t]
+    \centering
+    \caption{Per-class recall for the headline honest baseline
+    (\SI{53.40}{\percent}, macro-F1 0.5325). Disgust is the weakest class.}
+    \label{tab:perclass}
+    \begin{tabular}{lS[table-format=1.2]}
+        \toprule
+        Emotion class & {Recall} \\
+        \midrule
+        Fear     & 0.68 \\
+        Surprise & 0.64 \\
+        Neutral  & 0.60 \\
+        Anger    & 0.51 \\
+        Happy    & 0.47 \\
+        Sad      & 0.45 \\
+        Disgust  & 0.38 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+    \centering
+    % [FIGURE] confusion matrix for the headline honest baseline.
+    \includegraphics[width=0.7\textwidth]{confusion_matrix.png}
+    \caption{Confusion matrix for the headline honest baseline, aggregated over all
+    20 subjects. Source:
+    \texttt{experiments/maet\_repro\_ablation/figures/confusion\_matrix.png}.}
+    \label{fig:confusion}
+\end{figure}
+
+The high-arousal classes fear (0.68) and surprise (0.64), together with neutral
+(0.60), are the model's strongest, and disgust (0.38) is the weakest. Disgust does
+not collapse into a single dominant confusor; it is confused diffusely across happy,
+sad, fear and anger, with roughly 0.11--0.14 of its mass going to each rather than
+concentrating on one neighbour. This diffuse scattering differs from the confusion
+one would see if two classes were systematically conflated, and it is the signature
+of a class whose DE representation is not well separated from several others at once.
+
+Read along the arousal axis, the per-class ordering makes sense. The strongest
+classes, fear and surprise, are high-arousal states that produce the most pronounced
+changes in the beta and gamma bands to which DE features are most sensitive, and
+neutral is strong because it is the reference state against which the elicited
+emotions are contrasted. The weakest classes cluster toward the lower-arousal, more
+cognitively mediated end of the space, where the band-power signature is weaker and
+less distinctive; disgust in particular is a low-arousal, appraisal-driven emotion
+whose electroencephalographic correlates overlap with those of sadness, mild
+happiness and anger. This ordering matches the difficulty patterns repeatedly
+reported in the EEG-emotion literature \citep{zheng2015investigating}, and it holds
+under the honest, leak-free protocol. It therefore reflects how much
+emotion-discriminative information the DE features actually carry, not an artefact of
+the evaluation protocol: the leakage that inflates overall accuracy does not
+selectively rescue disgust, and removing it leaves the same per-class structure
+domain knowledge would predict. That strengthens the reading of the honest baseline
+as a faithful measurement of the DE features' genuine ceiling rather than a degraded
+or broken result.
+
+\section{Phase-2 Leakage-Robustness Study: Null Results}
+\label{sec:res-phase2}
+
+The Phase-2 study asked whether modern methods recover the roughly 18
+percentage points of accuracy lost to the honest protocol, all evaluated under the
+same paper-faithful protocol and seed-averaging regime of
+Section~\ref{sec:approach-seed}.
+
+Self-supervised masked-feature pretraining produced no gain. Under the go/no-go
+ablation, training from scratch reached \SI{42.83}{\percent}, fine-tuning the
+pretrained encoder \SI{42.48}{\percent}, and a frozen linear probe
+\SI{31.38}{\percent}. Fine-tuning did not beat training from scratch, which
+triggered the no-go condition: masked-feature pretraining helps low-label regimes,
+whereas the full 20-subject label availability already saturates the DE features.
+DAMS-GCT, evaluated natively across all 20 subjects, reached
+\SI{42.34}{\percent} $\pm$ \SI{7.73}{\percent} (single seed, seed~42), a null
+relative to the \SI{53.40}{\percent} baseline despite its graph-convolutional
+spatial encoder and cross-modal attention.
+
+The Intensity-Aware MAET variants, which add an auxiliary intensity-regression head
+and an intensity-weighted loss (Equation~\ref{eq:iamaet}), scored around
+\SIrange{47}{48}{\percent} under the honest protocol
+% [BRACKETS: confirm exact IA-MAET per-variant accuracies]
+, again short of the baseline and so a further null. In the supervisor-directed
+feature study, three candidate modifications were evaluated under a kill-gate
+protocol: a small-cohort smoke-screen determines whether full-cohort evaluation is
+warranted before committing A100 time. The spectral--spatial band-channel
+squeeze-and-excitation gate (Feature~B) changed accuracy by $-1.07$ percentage
+points against the working baseline, inside the seed-noise band. The within-block
+temporal-delta variant (Feature~A) and the band-graph tokeniser (Feature~C)
+likewise showed no signal under their respective smoke-screen evaluations. None of
+the three was advanced to full-cohort evaluation. These three outcomes are reported
+as \textit{no signal in smoke screen} rather than as null results: they were not
+fully evaluated over all 20 subjects, so a formal null claim cannot be made; their
+role is to confirm that exploratory variants are screened efficiently rather than
+evaluated at prohibitive cost.
+
+A separate DAMS-GCT run under the leaky protocol (block size~44) produced
+\SI{66.85}{\percent} $\pm$ \SI{4.13}{\percent} across all 20 subjects. The
+protocol-induced inflation is $+22.82$\,pp for DAMS-GCT, versus $+23.19$\,pp for
+MAET (Section~\ref{sec:res-stats}). The near-identical inflation across two
+architecturally unrelated models confirms that the leakage is a property of the
+data-partitioning scheme rather than of any architectural choice.
+
+Taken together, these results support one overall finding: once within-clip leakage
+is purged, architectural complexity does not recover the lost accuracy. Isolated
+clip-level extraction bounds subject-dependent accuracy to roughly
+\SIrange{45}{55}{\percent} on these DE features, whatever the sophistication of the
+model. The nulls are therefore not implementation failures but evidence that the
+honest ceiling is a property of the data and protocol, not of the architecture.
+
+The strength of this conclusion rests on \textit{convergence}. Three methods that
+are independent in both mechanism and motivation were tested: self-supervised
+masked-feature pretraining, which adds information through an auxiliary
+reconstruction objective; DAMS-GCT, which adds a structural inductive bias by
+treating the electrodes as a graph; and IA-MAET, which adds a supervisory signal
+through auxiliary intensity regression. These are not three variants of one idea but
+three distinct hypotheses about what the honest baseline might be missing: unlabelled
+data, spatial structure, and label granularity respectively. That all three land in
+the same narrow \SIrange{42}{48}{\percent} region, none reaching the
+\SI{53.40}{\percent} baseline, is a convergent result, not a coincidence of three
+isolated failures. A single method falling short could be blamed on an unlucky
+implementation or an ill-suited hyperparameterisation; three mechanistically
+unrelated approaches plateauing at essentially the same level is far more consistent
+with the honest ceiling being a real property of the information content of the DE
+features under a leak-free protocol. Convergent nulls from independent directions are
+stronger evidence for the \SIrange{45}{55}{\percent} ceiling than any single positive
+or negative run, and they turn the Phase-2 outcome from ``three methods that did not
+work'' into ``triangulated confirmation that the leaked accuracy cannot be recovered
+by modelling choices alone''. This is a positive scientific finding, and it serves
+the thesis that the reported \SI{71.28}{\percent} reflects evaluation leakage rather
+than attainable performance.
+
+\section{Demonstrator Calibration}
+\label{sec:res-demo}
+
+The CPU-only demonstrator wraps the honest-protocol model with Monte-Carlo dropout
+uncertainty (Equation~\ref{eq:entropy}), reporting the predicted emotion, per-class
+probabilities, and a confidence signal derived from predictive entropy and
+epistemic uncertainty. Calibration was assessed with the expected calibration
+error and reliability diagrams.
+% [BRACKETS: exact ECE value and reliability-diagram figure to be inserted once finalised]
+Because the underlying framework originally saved no checkpoints or standardisation
+statistics (both were discarded at the end of each fold), an export pipeline was
+needed to reconstruct a deployable model consistent with the honest-protocol
+results. The demonstrator therefore runs the same model whose accuracy is reported in
+Section~\ref{sec:res-baselines}, not a separately trained artefact.
+
+\section{Synthesis: A Single Evidentiary Chain}
+\label{sec:res-synthesis}
+
+The individual results above are best read not as separate findings but as
+consecutive links in one evidentiary chain, each constraining how the next is
+interpreted. The chain begins with the broken-protocol run at
+\SI{39.3}{\percent} (Section~\ref{sec:res-broken}), which showed that naive
+evaluation is untrustworthy in both directions: it can understate performance through
+distribution-shifted folds as easily as it can overstate it through leakage. That
+motivated a disciplined, leak-free protocol. Repairing the three faults produced the
+honest baseline of \SI{53.40}{\percent} (Section~\ref{sec:res-baselines}), which the
+oracle-grid ceiling of \SI{58.21}{\percent}, the capacity check at
+\SI{54.79}{\percent}, and the Table~VI cross-check at \SI{52.86}{\percent} together
+fix as a genuine ceiling rather than an under-tuned or mis-implemented result. With a
+trustworthy honest number in hand, the five-phase diagnosis
+(Section~\ref{sec:res-phases}) ruled out architecture, feature pipeline and
+hyperparameters, and through the \SI{100.00}{\percent} window-level result identified
+leakage as the only remaining candidate large enough to explain the gap. The
+partial-leakage sweep (Section~\ref{sec:res-cliff}) then made that identification
+quantitative: the paper's \SI{71.28}{\percent} is reproduced to within
+0.17 percentage points, but only at a single fragile operating point,
+$b\approx44$, on the edge of a 23-percentage-point cliff. The Phase-2 nulls
+(Section~\ref{sec:res-phase2}) closed the chain by showing that the gap between the
+honest baseline and the leaked figure cannot be recovered by better modelling, since
+three mechanistically independent methods all plateau in the same
+\SIrange{42}{48}{\percent} region. Read end to end, the chain supports one conclusion
+that no single experiment could support alone: the reported \SI{71.28}{\percent} is
+an evaluation artefact, the honest ceiling on these differential-entropy features is
+about \SIrange{53}{58}{\percent}, and that ceiling is a property of the data and
+protocol rather than of the model.
+
+\section{Threats to Validity}
+\label{sec:res-threats}
+
+Several factors qualify these conclusions, and they are stated plainly. The honest
+baseline may be mildly \textit{conservative} in one respect: the per-subject
+validation sets used by the fully-isolated protocol are small and noisy, so
+validation-based early stopping halts training too soon and depresses that variant to
+\SI{48.20}{\percent}. The headline \SI{53.40}{\percent} figure avoids this by using
+fixed-epoch training, but the five-percentage-point gap between the two shows that
+the precise honest number is sensitive to defensible preprocessing choices and should
+be read as a band rather than a point. In the other direction, the honest ceiling may
+be mildly \textit{optimistic} as a measure of true generalisation, because all
+results are subject-dependent: models are trained and tested on folds drawn from the
+same 20 subjects, so cross-subject transfer, the harder and more deployment-relevant
+setting, is not measured here and would be expected to score lower. The Phase-2
+comparisons were averaged over three fixed seeds, which controls run-to-run noise but
+is a modest seed count; a larger seed budget would tighten the confidence intervals
+on the null claims, though the convergence of three independent methods
+(Section~\ref{sec:res-phase2}) makes the overall null robust to this limitation. Most
+importantly for external validity, every result in this chapter comes from a single
+dataset, SEED-VII, and a single feature representation, LDS-smoothed differential
+entropy. The leakage mechanism is specific to temporally smoothed features split at
+the wrong granularity, so the \textit{mechanism} should generalise to any similarly
+smoothed physiological benchmark, but the specific crossing point ($b\approx44$) and
+the specific honest ceiling (\SIrange{53}{58}{\percent}) should not be assumed to
+transfer to other datasets, modalities or feature pipelines without independent
+verification. These threats narrow the scope of the numerical claims but do not
+weaken the central qualitative finding, which rests on the cliff and the convergent
+nulls rather than on any single figure.

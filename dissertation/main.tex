@@ -1,0 +1,133 @@
+% =====================================================================
+%  MSc Data Science Dissertation — King's College London
+%  Leakage-Aware Multimodal Emotion Recognition on SEED-VII
+%  Vignesh Ram Sivakumar (K25033735)
+%
+%  Compile:  pdflatex main -> bibtex main -> pdflatex main -> pdflatex main
+%
+%  NOTE ON CITATIONS: the report uses \citep / \citet (natbib, author-year).
+%  Each key maps to an [AUTHOR, YEAR] placeholder used during drafting.
+%  Bibliography entries live in ../references.bib (repo root, reused).
+%  Where references.bib lacks a key, the \citep is followed by a
+%  "% [BRACKETS: add bibentry]" comment so missing entries are trackable.
+% =====================================================================
+\documentclass[11pt,a4paper]{report}
+
+% ---- Geometry & spacing (KCL: 1.5 cm margins, single line spacing) ----
+\usepackage[margin=1.5cm]{geometry}
+\usepackage{setspace}
+\singlespacing
+
+% ---- Encoding & fonts ----
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+
+% ---- Maths ----
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+% ---- Figures, tables, units ----
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{siunitx}
+\sisetup{detect-weight=true, detect-family=true}
+
+% ---- Citations (author-year) ----
+\usepackage[round,authoryear]{natbib}
+\bibliographystyle{plainnat}
+
+% ---- Hyperlinks (load late) ----
+\usepackage[hidelinks]{hyperref}
+
+% ---- Graphics search paths (figures live outside dissertation/) ----
+\graphicspath{{../experiments/maet_repro_ablation/figures/}{../}{figures/}}
+
+\begin{document}
+
+% =====================================================================
+%  COVER PAGE
+% =====================================================================
+\begin{titlepage}
+\centering
+\vspace*{2cm}
+
+{\LARGE\bfseries Leakage-Aware Multimodal Emotion Recognition on SEED-VII:\\[0.3em]
+A Reproducibility Critique of Reported EEG--Eye Benchmarks\\[0.3em]
+and an Honest Leak-Free Baseline\par}
+
+\vspace{2.5cm}
+
+{\Large Vignesh Ram Sivakumar\par}
+{\large Student ID: K25033735\par}
+
+\vspace{2cm}
+
+{\large MSc Data Science\par}
+{\large King's College London\par}
+
+\vspace{1.5cm}
+
+{\large Supervisor: Helen Yannakoudakis\par}
+
+\vspace{2.5cm}
+
+{\large Word count (main body): [WORD COUNT]\par}
+\vspace{0.5cm}
+{\large Submission date: [SUBMISSION DATE]\par}
+
+\vfill
+
+{\normalsize A dissertation submitted in partial fulfilment of the requirements\\
+for the degree of MSc Data Science.\par}
+
+\end{titlepage}
+
+% =====================================================================
+%  FRONT MATTER (excluded from the 15,000-word main-body count)
+% =====================================================================
+\pagenumbering{roman}
+
+\input{chapters/00_abstract}
+
+\input{chapters/00_acknowledgements}
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+% ---- Nomenclature (alphabetical glossary — stub) ----
+\chapter*{Nomenclature}
+\addcontentsline{toc}{chapter}{Nomenclature}
+% TODO: alphabetical glossary of abbreviations and symbols.
+% e.g. CV — cross-validation; DE — differential entropy; ECE — expected
+% calibration error; EEG — electroencephalography; LDS — linear dynamical
+% system; MAET — Multimodal Adaptive Emotion Transformer; MC — Monte Carlo.
+
+% =====================================================================
+%  MAIN BODY (Introduction -> Conclusion; counts toward 15,000 words)
+% =====================================================================
+\clearpage
+\pagenumbering{arabic}
+
+\input{chapters/01_introduction}
+\input{chapters/02_background}
+\input{chapters/03_related_work}
+\input{chapters/04_approach}
+\input{chapters/05_results}
+\input{chapters/06_lsep}
+\input{chapters/07_conclusion}
+
+% =====================================================================
+%  REFERENCES
+% =====================================================================
+\bibliography{../references}
+
+% =====================================================================
+%  APPENDICES
+% =====================================================================
+\appendix
+\input{chapters/08_appendices}
+
+\end{document}
