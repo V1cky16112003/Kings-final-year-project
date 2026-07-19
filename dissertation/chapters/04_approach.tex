@@ -341,7 +341,10 @@ $\times$ 62-channel DE tensor (Feature~B); a within-block temporal-delta variant
 (Feature~A); and a band-graph tokeniser applying a per-band two-layer graph
 convolution with spatial-attention pooling, using an adjacency matrix derived from
 electrode-distance via a Gaussian prior over the channel coordinates (Feature~C).
-% [BRACKETS: Feature C and the leaky-protocol DAMS-GCT run were in progress at the time of writing]
+All three features were subsequently evaluated and none advanced past the kill-gate
+(Section~\ref{sec:res-phase2}). A complementary DAMS-GCT run under the leaky
+protocol (block size~44) was also completed, yielding \SI{66.85}{\percent}
+$\pm$ \SI{4.13}{\percent} across all 20 subjects.
 
 To avoid spending scarce high-performance-computing budget on ideas that do not
 survive noise, each feature went through a \textit{kill-gate} protocol before any
