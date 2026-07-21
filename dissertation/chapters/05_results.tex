@@ -458,7 +458,32 @@ uncertainty (Equation~\ref{eq:entropy}), reporting the predicted emotion, per-cl
 probabilities, and a confidence signal derived from predictive entropy and
 epistemic uncertainty. Calibration was assessed with the expected calibration
 error and reliability diagrams.
-% [BRACKETS: exact ECE value and reliability-diagram figure to be inserted once finalised]
+
+The MAET demonstrator obtained an ECE of \num{0.464} (10 equal-width bins,
+$n=838$ test windows from Subject~1 Fold~0, 30 MC-Dropout samples), indicating
+severe overconfidence: mean predicted confidence was \SI{88.6}{\percent} against
+an actual accuracy of \SI{42.1}{\percent}. The reliability diagram
+(Figure~\ref{fig:maet-reliability}) shows that 63\% of predictions fall into the
+highest-confidence bin $[0.90, 1.00]$, yet only \SI{48.6}{\percent} of those are
+correct. The single positive finding is that MC-Dropout entropy correctly
+discriminates correct from incorrect predictions: entropy on wrong predictions
+($H=0.336$) exceeds that on correct predictions ($H=0.208$), a gap of $+0.127$
+nats, confirming the uncertainty signal is informative even when confidence is
+miscalibrated.
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=\linewidth]{experiments/w4_inference_demo/figures/maet_reliability.png}
+    \caption{Reliability diagram and entropy distributions for the MAET
+    demonstrator (Subject~1, Fold~0, honest protocol; 30 MC-Dropout samples,
+    $n=838$ test windows). \textit{Left:} empirical accuracy per confidence bin
+    versus the diagonal (perfect calibration); ECE $= 0.464$, indicating severe
+    overconfidence. \textit{Right:} predictive-entropy distribution for correct
+    versus incorrect predictions; entropy is higher on errors by $+0.127$\,nats,
+    confirming the uncertainty signal is informative.}
+    \label{fig:maet-reliability}
+\end{figure}
+
 Because the underlying framework originally saved no checkpoints or standardisation
 statistics (both were discarded at the end of each fold), an export pipeline was
 needed to reconstruct a deployable model consistent with the honest-protocol
