@@ -336,10 +336,11 @@ relative to the \SI{53.40}{\percent} baseline despite its graph-convolutional
 spatial encoder and cross-modal attention.
 
 The Intensity-Aware MAET variants, which add an auxiliary intensity-regression head
-and an intensity-weighted loss (Equation~\ref{eq:iamaet}), scored around
-\SIrange{47}{48}{\percent} under the honest protocol
-% [BRACKETS: confirm exact IA-MAET per-variant accuracies]
-, again short of the baseline and so a further null. In the supervisor-directed
+and an intensity-weighted loss (Equation~\ref{eq:iamaet}), scored between \SI{47.12}{\percent} and \SI{48.37}{\percent} under the
+honest protocol (baseline: \SI{48.06}{\percent}; intensity-weighted loss:
+\SI{47.12}{\percent}; auxiliary regression head: \SI{47.80}{\percent};
+class-weighted loss: \SI{48.37}{\percent}; all 3-seed means over 20 subjects),
+again short of the \SI{53.40}{\percent} honest baseline and so a further null. In the supervisor-directed
 feature study, three candidate modifications were evaluated under a kill-gate
 protocol: a small-cohort smoke-screen determines whether full-cohort evaluation is
 warranted before committing A100 time. The spectral--spatial band-channel
