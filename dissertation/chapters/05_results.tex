@@ -389,6 +389,66 @@ by modelling choices alone''. This is a positive scientific finding, and it serv
 the thesis that the reported \SI{71.28}{\percent} reflects evaluation leakage rather
 than attainable performance.
 
+\section{Feature Importance: Modality and Frequency-Band Ablation}
+\label{sec:res-feature-importance}
+
+To establish which features the model relies on under the honest protocol, a
+retrain-based feature-ablation study was conducted on five representative subjects
+(1, 3, 7, 12, 14 — spanning low, mid and high honest-protocol performers) using
+the same block-size-64 paper-faithful evaluation. Each condition zeroes a feature
+group before both training and evaluation, so the model is retrained on degraded
+inputs; this avoids out-of-distribution inference artefacts and provides a fair,
+accuracy-based importance estimate. Eight conditions were tested: the full
+multimodal baseline, EEG-only, eye-only, and the five DE frequency bands dropped
+one at a time (Table~\ref{tab:feature-importance}).
+
+\begin{table}[t]
+    \centering
+    \caption{Feature-ablation accuracy on five subjects under the honest protocol
+    (block size~64, paper-faithful, seed~42). ``Drop'' is the reduction relative
+    to the full-multimodal baseline of \SI{50.95}{\percent}. Negative drop
+    indicates a slight improvement within noise. Per-subject standard deviation
+    is $\approx$11--15\,pp, so band-level effects below $\approx$3\,pp are not
+    distinguishable from noise at $n=5$.}
+    \label{tab:feature-importance}
+    \begin{tabular}{lS[table-format=2.2]S[table-format=+1.2]S[table-format=2.2]}
+        \toprule
+        Condition & {Accuracy (\%)} & {Drop (pp)} & {Std (pp)} \\
+        \midrule
+        Full multimodal (baseline) & 50.95 & {---}   & 11.63 \\
+        \midrule
+        EEG only                   & 42.80 & +8.15   & 13.37 \\
+        Eye only                   & 44.18 & +6.76   &  8.62 \\
+        \midrule
+        Drop $\delta$ band         & 50.93 & +0.02   & 12.17 \\
+        Drop $\theta$ band         & 50.95 & -0.01   & 11.15 \\
+        Drop $\alpha$ band         & 49.87 & +1.08   & 14.78 \\
+        Drop $\beta$  band         & 51.66 & -0.71   & 11.84 \\
+        Drop $\gamma$ band         & 49.49 & +1.46   & 11.32 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Two findings emerge. First, \textit{both modalities genuinely contribute} under the
+honest protocol: removing EEG costs 8.15 percentage points and removing eye features
+costs 6.76 percentage points, both substantially above the per-subject noise floor at
+$n=5$. The model is not covertly unimodal; the multimodal fusion provides real
+benefit. Second, \textit{no individual DE frequency band is critical}: the largest
+single-band effect is 1.46 percentage points (gamma), and two of the five bands show
+slight apparent improvements when dropped, which is the expected signature of noise
+at this sample size. Delta and theta bands are particularly inconsequential
+($\leq$0.02\,pp). This suggests the five bands are largely interchangeable at this
+accuracy level, consistent with the transformer redistributing information across
+frequency representations rather than specialising on any one band.
+
+Two caveats apply. The study covers five subjects and one seed, so the per-subject
+standard deviation ($\sigma\approx11$--$15$\,pp) is comparable to or larger than
+the band-level effects; those would require a full 20-subject replication to
+establish significance. The unimodal comparison, with 7--8 percentage point effects,
+is the more reliable finding. The study's diagnostic purpose is to confirm that the
+honest-protocol model is genuinely multimodal and to rule out pathological
+over-reliance on any single frequency band, both of which it achieves.
+
 \section{Demonstrator Calibration}
 \label{sec:res-demo}
 
