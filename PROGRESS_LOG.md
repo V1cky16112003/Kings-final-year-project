@@ -453,3 +453,8 @@ Evaluated the DAMS-GCT architecture using a custom adapter wrapping the native c
 - **Significance tests (all 4 Wilcoxon signed-rank, Bonferroni α=0.0125, n=20 subjects):** leakage inflation MAET b44 vs b64: W=0, p=1.91×10⁻⁶, d=3.72, 95% CI [+20.56, +25.92]pp — every subject higher under leaky; MAET honest vs chance: p=9.54×10⁻⁷; MAET honest vs DAMS-GCT honest: W=39, p=0.012, d=0.64; MAET leaky vs DAMS-GCT leaky: W=10, p=8.20×10⁻⁵, d=1.14. Script: `experiments/maet_repro_ablation/compute_significance_tests.py`.
 - **DAMS-GCT leaky result confirmed:** 66.85% ± 4.13% (20 subjects, block_size=44). Protocol inflation: MAET +23.19pp, DAMS-GCT +22.82pp — near-identical across architectures, confirming leakage is partitioning-scheme artefact not model-specific.
 - **Dissertation Ch5 updated:** New §5.x "Statistical Validation of the Leakage Effect" added with all 4 test results; §5.6 Phase-2 nulls updated to fill in DAMS-GCT leaky result and frame Feature A/C as kill-gate no-signal outcomes (not nulls); Ch4 stale bracket removed. Feature importance HPC job resubmitted as 35886693 (resuming from partial checkpoints).
+
+## 21 Jul 2026 — Feature importance ablation complete (job 35900557)
+
+- **Feature importance results (5 subjects, honest protocol block_size=64, job 35900557):** Full multimodal baseline 50.95% ± 11.63pp. EEG-only: 42.80% (−8.15pp drop); Eye-only: 44.18% (−6.76pp). Band dropout: all ≤1.46pp, within noise. Both modalities genuinely contribute; no single DE frequency band is critical.
+- **Ch5 updated:** New §5.x "Feature Importance: Modality and Frequency-Band Ablation" with Table (8 conditions) and interpretation. Closes the last audit must-do item.
