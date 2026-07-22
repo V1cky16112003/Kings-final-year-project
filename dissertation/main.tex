@@ -5,11 +5,9 @@
 %
 %  Compile:  pdflatex main -> bibtex main -> pdflatex main -> pdflatex main
 %
-%  NOTE ON CITATIONS: the report uses \citep / \citet (natbib, author-year).
-%  Each key maps to an [AUTHOR, YEAR] placeholder used during drafting.
+%  NOTE ON CITATIONS: the report uses \cite{} (natbib numeric, IEEE style).
 %  Bibliography entries live in ../references.bib (repo root, reused).
-%  Where references.bib lacks a key, the \citep is followed by a
-%  "% [BRACKETS: add bibentry]" comment so missing entries are trackable.
+%  Style: ieeetr — numbered references ordered by appearance.
 % =====================================================================
 \documentclass[11pt,a4paper]{report}
 
@@ -34,9 +32,9 @@
 \usepackage{siunitx}
 \sisetup{detect-weight=true, detect-family=true}
 
-% ---- Citations (author-year) ----
-\usepackage[round,authoryear]{natbib}
-\bibliographystyle{plainnat}
+% ---- Citations (numbered, IEEE style) ----
+\usepackage[numbers,sort&compress]{natbib}
+\bibliographystyle{ieeetr}
 
 % ---- Hyperlinks (load late) ----
 \usepackage[hidelinks]{hyperref}
