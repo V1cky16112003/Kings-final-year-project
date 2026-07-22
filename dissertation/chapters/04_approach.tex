@@ -365,7 +365,9 @@ Because the dataset is class-imbalanced, all results are reported using
 macro-averaged F1 and per-class recall alongside overall accuracy, computed post
 hoc from saved predictions without any retraining. For the deployable
 demonstrator, predictive uncertainty was obtained by Monte-Carlo dropout
-\cite{gal2016dropout}, in which $T$ stochastic forward passes with dropout enabled
+\cite{gal2016dropout} (a computationally lightweight alternative to predictive
+ensembles \cite{lakshminarayanan2017simple}), in which $T$ stochastic forward passes
+with dropout enabled
 yield a predictive distribution whose mean $\bar{\textbf{p}}$ gives the class
 probabilities and whose predictive entropy
 \begin{equation}

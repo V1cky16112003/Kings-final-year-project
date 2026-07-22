@@ -16,11 +16,13 @@ and it closes by stating the gap this work fills.
 \label{sec:rw-seed}
 
 Progress in electroencephalography-based emotion recognition has been driven in
-large part by a small number of shared benchmarks. The SEED family originated with
-the original SEED dataset \cite{zheng2015investigating}, which established the
-now-standard pipeline of differential-entropy features over five frequency bands
-with linear-dynamical-system smoothing, and became the reference corpus on which
-most subsequent methods report. It was extended by EmotionMeter
+large part by a small number of shared benchmarks, including DEAP \cite{koelstra2012deap}
+and the SEED family. The SEED family originated with the original SEED dataset
+\cite{zheng2015investigating}, which established the now-standard pipeline of
+differential-entropy features over five frequency bands with linear-dynamical-system
+smoothing and confirmed cross-session stability of DE-based signatures
+\cite{zheng2019identifying}, becoming the reference corpus on which most subsequent
+methods report. It was extended by EmotionMeter
 \cite{zheng2019emotiometer}, which added simultaneous eye-tracking to the EEG
 recordings, showed that multimodal fusion improves recognition over either modality
 alone, and established the EEG-plus-eye setting adopted here.
@@ -57,8 +59,8 @@ sharpens that point into a quantitative claim.
 
 Approaches to fusing EEG with eye signals range from early feature concatenation to
 late decision fusion, with intermediate representation-level fusion generally
-performing best, because it lets the two modalities interact while keeping their
-distinct statistics. The Multimodal Adaptive Emotion Transformer (MAET)
+performing best \cite{poria2017review}, because it lets the two modalities interact
+while keeping their distinct statistics. The Multimodal Adaptive Emotion Transformer (MAET)
 \cite{jiang2025seed7}, introduced with SEED-VII, is an intermediate-fusion model.
 It processes each modality through modality-specific \textit{adaptive} transformer
 blocks, allows cross-modal interaction in a shared \textit{mixture} block, and fuses
@@ -76,15 +78,15 @@ reproduce and, ultimately, to explain.
 
 A prominent line of work treats the EEG montage as a graph, with electrodes as nodes
 and their spatial or functional relationships as edges, and applies graph
-convolutional networks \cite{kipf2017semi} to exploit that structure. Regularized
+convolutional networks \cite{kipf2017semi,velickovic2018graph} to exploit that structure. Regularized
 graph neural networks \cite{li2019eeg} and dynamical graph convolutional networks
 \cite{song2020eeg} are representative: they learn or fix an adjacency over the
 channels and report strong results on the SEED benchmarks. The appeal for
 62-channel EEG is that a spatial-graph prior encodes the physical layout of the
 scalp electrodes, which a plain multilayer perceptron over the flattened
 310-dimensional feature ignores, and it gives a principled inductive bias for a
-signal whose informative structure is partly spatial. This motivates including the
-graph-convolutional DAMS-GCT model in the comparison.
+signal whose informative structure is partly spatial \cite{schirrmeister2017deep,craik2019deep}.
+This motivates including the graph-convolutional DAMS-GCT model in the comparison.
 
 The reported gains of graph-based methods on the SEED family are, however, frequently
 obtained under evaluation protocols vulnerable to exactly the within-clip window
@@ -102,11 +104,11 @@ genuine and how much is a protocol artefact.
 
 Self-supervised pretraining, in which a model first learns from unlabelled data
 through a pretext task before being fine-tuned on the labelled objective, has
-reshaped natural language processing and computer vision, with masked reconstruction
-\cite{he2022masked} a leading pretext task. The paradigm has been carried into EEG,
-where masked pretraining and related foundation-model efforts aim to learn general
-representations from large pools of unlabelled recordings
-\cite{bao2022beit}. % bao2022beit used here as a masked-pretraining exemplar
+reshaped natural language processing \cite{devlin2019bert} and computer vision, with
+masked reconstruction \cite{he2022masked} and contrastive objectives \cite{chen2020simple}
+among the leading pretext tasks. The paradigm has been carried into EEG, where masked
+pretraining and related foundation-model efforts aim to learn general representations
+from large pools of unlabelled recordings \cite{bao2022beit}. % bao2022beit used here as a masked-pretraining exemplar
 The promise of these methods lies in the \textit{low-label} regime: when labelled
 data are scarce, a representation learned from abundant unlabelled data can
 substantially improve downstream accuracy.

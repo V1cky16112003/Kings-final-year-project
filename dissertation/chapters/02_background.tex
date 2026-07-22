@@ -47,7 +47,7 @@ used directly for emotion recognition; instead the signal is decomposed into
 canonical frequency bands, delta, theta, alpha, beta and gamma, because distinct
 bands are associated with distinct cognitive and affective processes, and band power
 is a more stable and discriminative descriptor than the raw waveform
-\cite{zheng2015investigating}.
+\cite{zheng2015investigating,alarcao2017emotions,craik2019deep}.
 
 The specific feature used here is \textit{differential entropy} (DE)
 \cite{duan2013differential}. For a band-limited signal segment that is
@@ -116,7 +116,8 @@ convolution. \textit{Multi-head} attention runs several such attention operation
 parallel over learned projections of the input, allowing different heads to
 specialise in different relationships, before recombining their outputs. Each block
 interleaves attention with a position-wise feed-forward network and uses residual
-connections and normalisation to remain trainable at depth.
+connections and layer normalisation \cite{ba2016layer} to remain trainable at depth,
+in contrast to the batch normalisation \cite{ioffe2015batch} prevalent in convolutional models.
 
 Transformers were adapted from sequences to fixed-dimensional inputs by treating a
 small set of learned or projected tokens as the sequence, a design popularised for
@@ -182,7 +183,8 @@ confidence matches its empirical accuracy, so that predictions made with 70\,\%
 confidence are correct about 70\,\% of the time. Calibration is quantified by the
 \textit{expected calibration error} (ECE), which bins predictions by confidence and
 averages the absolute gap between confidence and accuracy within each bin, and it is
-visualised with reliability diagrams. Calibration matters for the deployable
-demonstrator, where a trustworthy confidence signal, obtained here through
-Monte-Carlo dropout \cite{gal2016dropout}, is more useful than a bare prediction. It
-is revisited in Section~\ref{sec:res-demo}.
+visualised with reliability diagrams \cite{guo2017calibration,niculescu2005predicting}.
+Calibration matters for the deployable demonstrator, where a trustworthy confidence
+signal, obtained here through Monte-Carlo dropout \cite{gal2016dropout} (a lightweight
+alternative to predictive ensembles \cite{lakshminarayanan2017simple}), is more useful
+than a bare prediction. It is revisited in Section~\ref{sec:res-demo}.
