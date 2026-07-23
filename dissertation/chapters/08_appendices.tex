@@ -1,3 +1,31 @@
-% TODO: Appendices (excluded from main-body word count).
-\chapter{Appendices}
-% TODO
+% =====================================================================
+%  Appendix A — Code Repository and Reproducibility
+% =====================================================================
+\chapter{Code Repository and Reproducibility}
+\label{app:code}
+
+The full source code for this project — including the MAET replication,
+the partial-leakage block-size sweep, the DAMS-GCT implementation, the
+self-supervised pretraining pipeline, the IA-MAET variants, and the
+CPU-only demonstrator — is maintained in a private Git repository hosted
+on GitHub at:
+
+\begin{center}
+\url{https://github.com/V1cky16112003/Kings-final-year-project}
+\end{center}
+
+The MAET architecture was reimplemented to match the official reference
+implementation line-for-line; the upstream repository is publicly
+available at:
+
+\begin{center}
+\url{https://github.com/935963004/MAET}
+\end{center}
+
+A self-contained reproduction guide (\texttt{REPRODUCE.md}) is included
+in the repository root. It lists pinned package versions, fixed random
+seeds, dataset paths, and an offline installation self-test
+(\texttt{verify\_install.py}) that can be run without GPU access to
+confirm the environment before submitting a cluster job. All trained
+checkpoints and $z$-score standardisation statistics are exportable via
+\texttt{export\_checkpoint.py} and are required by the demonstrator.

@@ -64,7 +64,8 @@ macro-averaged metrics alongside accuracy
 \label{sec:approach-maet}
 
 The MAET model was reimplemented to match the official reference implementation
-\cite{jiang2025seed7} line-for-line. The forward pipeline is summarised in
+\cite{jiang2025seed7} line-for-line (source code available at
+\url{https://github.com/935963004/MAET}). The forward pipeline is summarised in
 Figure~\ref{fig:maet-arch}. Each modality is first projected by a
 \textit{MultiViewEmbedding} module that produces $v = 5$ view tokens together with
 a modality-specific classification token, giving token sequences
