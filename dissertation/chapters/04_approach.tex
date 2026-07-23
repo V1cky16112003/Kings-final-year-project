@@ -380,6 +380,11 @@ calibration error and reliability diagrams. The demonstrator itself is a CPU-onl
 interactive application exposing
 $\texttt{predict}(\textbf{x}_{\text{eeg}}, \textbf{x}_{\text{eye}}) \rightarrow
 \{\text{emotion}, \text{per-class probabilities}, \text{confidence}\}$.
+An evidential-uncertainty path based on Dirichlet classification and Normal-inverse-Gamma
+regression heads \cite{sensoy2018evidential} was also implemented in the codebase
+(\texttt{src/models/uncertainty.py}) but not adopted for the demonstrator: MC-Dropout
+was preferred for its lower implementation overhead and direct compatibility with the
+unmodified MAET forward pass.
 
 \section{Reproducibility Engineering}
 \label{sec:approach-repro}
@@ -390,7 +395,9 @@ in memory and discarded. To support the demonstrator and independent verificatio
 an export pipeline was built to save the trained weights together with the exact
 standardisation statistics on which each result depended. The codebase was then
 consolidated to a single canonical evaluation path, documented in a reproduction
-guide with pinned dependencies, fixed seeds, and an offline installation self-test.
+guide with pinned dependencies, fixed seeds, an offline installation self-test,
+and unit tests covering the intensity-weighted loss and multitask training paths
+(\texttt{tests/ia\_maet/}).
 The raw-EEG foundation-model direction was scoped out because such models require raw
 signal input, whereas this project has access only to the 310-dimensional DE
 features; this is recorded as a deliberate scoping decision rather than a negative

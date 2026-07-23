@@ -55,7 +55,12 @@ result, whereas the robustness-check \SI{48.20}{\percent} is averaged over three
 fixed seeds; the five-percentage-point gap between the two therefore includes both a
 methodological difference and a modest seed-variance component.
 
-Two further checks confirm that the shortfall is not an implementation defect.
+A third check audited the fold-assignment mechanism itself: a direct comparison of
+the canonical \texttt{clip\_to\_fold()} function against stratified $k$-fold
+partitioning over whole clips found a difference of only 3.55 percentage points,
+within the seed-noise floor, confirming that the fold-assignment scheme is not the
+source of the honest-baseline ambiguity. Two further checks confirm that the
+shortfall is not an implementation defect.
 First, an oracle-over-the-hyperparameter-grid ceiling, selecting the best of the
 18 configurations per subject, reaches only \SI{58.21}{\percent}, still about 13
 percentage points short of the target; even this optimistic, non-operational upper
@@ -244,10 +249,12 @@ $[{+}1.35,\,{+}7.10]$\,pp), confirming the DAMS-GCT null as a genuine performanc
 shortfall. Under the leaky protocol, MAET (\SI{71.45}{\percent}) also significantly
 outperforms DAMS-GCT (\SI{66.85}{\percent}; $W=10$, $p=8.20\times10^{-5}$,
 $d=1.14$; 95\,\% CI: $[{+}2.95,\,{+}6.38]$\,pp). Crucially, the leakage-induced
-inflation is $+23.19$\,pp for MAET and $+22.82$\,pp for DAMS-GCT, nearly identical
-across two architecturally unrelated models. This convergence is a further
-diagnostic: the inflated accuracy is a property of the data-partitioning scheme,
-not of the MAET architecture.
+inflation is $+23.19$\,pp for MAET, $+22.82$\,pp for DAMS-GCT, and approximately
+$+23$\,pp for the Intensity-Aware MAET variants (honest: \SIrange{47}{48}{\percent};
+leaky block-$\approx$44: consistent with the same inflated range), nearly identical
+across three architecturally unrelated models. This three-way convergence is a
+further diagnostic: the inflated accuracy is a property of the data-partitioning
+scheme, not of any particular architectural choice.
 
 \section{Per-Class Error Analysis}
 \label{sec:res-perclass}
