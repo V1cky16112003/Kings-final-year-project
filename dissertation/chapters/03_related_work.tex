@@ -16,18 +16,18 @@ and it closes by stating the gap this work fills.
 \label{sec:rw-seed}
 
 Progress in electroencephalography-based emotion recognition has been driven in
-large part by a small number of shared benchmarks, including DEAP \citep{koelstra2012deap}
+large part by a small number of shared benchmarks, including DEAP \cite{koelstra2012deap}
 and the SEED family. The SEED family originated with the original SEED dataset
-\citep{zheng2015investigating}, which established the now-standard pipeline of
+\cite{zheng2015investigating}, which established the now-standard pipeline of
 differential-entropy features over five frequency bands with linear-dynamical-system
 smoothing and confirmed cross-session stability of DE-based signatures
-\citep{zheng2019identifying}, becoming the reference corpus on which most subsequent
+\cite{zheng2019identifying}, becoming the reference corpus on which most subsequent
 methods report. It was extended by EmotionMeter
-\citep{zheng2019emotiometer}, which added simultaneous eye-tracking to the EEG
+\cite{zheng2019emotiometer}, which added simultaneous eye-tracking to the EEG
 recordings, showed that multimodal fusion improves recognition over either modality
 alone, and established the EEG-plus-eye setting adopted here.
 
-SEED-VII \citep{jiang2025seed7} is the most recent member of the family and the only
+SEED-VII \cite{jiang2025seed7} is the most recent member of the family and the only
 dataset used in this dissertation. Compared with its predecessors it enlarges the
 label space from the usual three or four categories to seven discrete emotions (the
 six basic emotions plus neutral), and it adds continuous intensity labels alongside
@@ -49,7 +49,7 @@ accuracies differ sharply between the two, often by twenty percentage points or 
 with subject-dependent numbers higher because calibrating to an individual is far
 easier than generalising across a population. MAET illustrates this: its
 subject-dependent multimodal figure is reported well above its cross-subject
-counterpart \citep{jiang2025seed7}. This sensitivity to the evaluation setting recurs
+counterpart \cite{jiang2025seed7}. This sensitivity to the evaluation setting recurs
 throughout the present work, and it is a reminder that a reported accuracy means
 something only together with the exact protocol that produced it. Chapter~\ref{ch:results}
 sharpens that point into a quantitative claim.
@@ -59,16 +59,16 @@ sharpens that point into a quantitative claim.
 
 Approaches to fusing EEG with eye signals range from early feature concatenation to
 late decision fusion, with intermediate representation-level fusion generally
-performing best \citep{poria2017review}, because it lets the two modalities interact
+performing best \cite{poria2017review}, because it lets the two modalities interact
 while keeping their distinct statistics. The Multimodal Adaptive Emotion Transformer (MAET)
-\citep{jiang2025seed7}, introduced with SEED-VII, is an intermediate-fusion model.
+\cite{jiang2025seed7}, introduced with SEED-VII, is an intermediate-fusion model.
 It processes each modality through modality-specific \textit{adaptive} transformer
 blocks, allows cross-modal interaction in a shared \textit{mixture} block, and fuses
 the two modalities through attention over their classification tokens (the
 architecture is described in detail in Section~\ref{sec:approach-maet}). The design
 draws on the wider adoption of transformers beyond language, in particular the
-token-plus-attention formulation popularised for vision \citep{dosovitskiy2021image}
-and built on the original attention mechanism \citep{vaswani2017attention}. MAET is
+token-plus-attention formulation popularised for vision \cite{dosovitskiy2021image}
+and built on the original attention mechanism \cite{vaswani2017attention}. MAET is
 the reported state of the art on SEED-VII's multimodal subject-dependent benchmark,
 and its \SI{71.28}{\percent} figure is the claim this dissertation sets out to
 reproduce and, ultimately, to explain.
@@ -78,14 +78,14 @@ reproduce and, ultimately, to explain.
 
 A prominent line of work treats the EEG montage as a graph, with electrodes as nodes
 and their spatial or functional relationships as edges, and applies graph
-convolutional networks \citep{kipf2017semi,velickovic2018graph} to exploit that structure. Regularized
-graph neural networks \citep{li2019eeg} and dynamical graph convolutional networks
-\citep{song2020eeg} are representative: they learn or fix an adjacency over the
+convolutional networks \cite{kipf2017semi,velickovic2018graph} to exploit that structure. Regularized
+graph neural networks \cite{li2019eeg} and dynamical graph convolutional networks
+\cite{song2020eeg} are representative: they learn or fix an adjacency over the
 channels and report strong results on the SEED benchmarks. The appeal for
 62-channel EEG is that a spatial-graph prior encodes the physical layout of the
 scalp electrodes, which a plain multilayer perceptron over the flattened
 310-dimensional feature ignores, and it gives a principled inductive bias for a
-signal whose informative structure is partly spatial \citep{schirrmeister2017deep,craik2019deep}.
+signal whose informative structure is partly spatial \cite{schirrmeister2017deep,craik2019deep}.
 This motivates including the graph-convolutional DAMS-GCT model in the comparison.
 
 The reported gains of graph-based methods on the SEED family are, however, frequently
@@ -104,11 +104,11 @@ genuine and how much is a protocol artefact.
 
 Self-supervised pretraining, in which a model first learns from unlabelled data
 through a pretext task before being fine-tuned on the labelled objective, has
-reshaped natural language processing \citep{devlin2019bert} and computer vision, with
-masked reconstruction \citep{he2022masked} and contrastive objectives \citep{chen2020simple}
+reshaped natural language processing \cite{devlin2019bert} and computer vision, with
+masked reconstruction \cite{he2022masked} and contrastive objectives \cite{chen2020simple}
 among the leading pretext tasks. The paradigm has been carried into EEG, where masked
 pretraining and related foundation-model efforts aim to learn general representations
-from large pools of unlabelled recordings \citep{bao2022beit}. % bao2022beit used here as a masked-pretraining exemplar
+from large pools of unlabelled recordings \cite{bao2022beit}. % bao2022beit used here as a masked-pretraining exemplar
 The promise of these methods lies in the \textit{low-label} regime: when labelled
 data are scarce, a representation learned from abundant unlabelled data can
 substantially improve downstream accuracy.
@@ -132,22 +132,22 @@ constraint set by the available data, not a judgement on the approach.
 The contribution of this dissertation belongs to the literature on reproducibility
 and data leakage, which has grown quickly in response to a widely discussed
 reproducibility crisis across empirical machine learning
-\citep{kapoor2023leakage}.
+\cite{kapoor2023leakage}.
 A recurring theme there is that leakage is among the most common and most
 consequential causes of over-optimistic results, and several works have proposed
 taxonomies of leakage and surveyed how often it appears in published studies,
 finding it widespread and frequently undetected
-\citep{kapoor2023leakage}.
+\cite{kapoor2023leakage}.
 Leakage from splitting temporally or otherwise correlated samples across the
 train/test boundary is a well-recognised hazard in time-series and
 physiological-signal machine learning
-\citep{kapoor2023leakage},
+\cite{kapoor2023leakage},
 where the correct unit of splitting is the independent recording or trial, not the
 correlated sample.
 
 It helps to place the leakage identified here within the broader taxonomy this
 literature provides. Surveys of the problem commonly distinguish several families of
-leakage \citep{kapoor2023leakage}.
+leakage \cite{kapoor2023leakage}.
 \textit{Preprocessing leakage} arises when a transformation such as normalisation or
 feature selection is fitted over the combined data before the train/test split, so
 that test statistics inform the training set. \textit{Subject leakage} arises when
@@ -155,7 +155,7 @@ data from the same individual appear in both training and test folds, allowing
 person-specific shortcuts; this is the distinction between the subject-dependent and
 cross-subject settings discussed above. \textit{Temporal leakage} arises when
 correlated samples adjacent in time are split across the boundary, so a test sample
-has a near-twin in training \citep{kapoor2023leakage}.
+has a near-twin in training \cite{kapoor2023leakage}.
 The within-clip window leakage central to this thesis is a specific, acute case of
 temporal leakage, amplified by the linear-dynamical-system smoothing of the
 differential-entropy features, which does not merely correlate adjacent windows but
@@ -167,7 +167,7 @@ published benchmark.
 Within neuro-machine-learning and EEG specifically, methodological critiques have
 repeatedly warned that subject-dependent evaluation and improper cross-validation can
 inflate reported accuracies, and have called for stricter, leakage-aware protocols
-\citep{lotte2018review}.
+\cite{lotte2018review}.
 The present work is a concrete, quantified instance of that concern applied to a
 specific, recently published benchmark. Much of the reproducibility literature
 documents \textit{that} leakage occurs and \textit{how} to avoid it in general terms;

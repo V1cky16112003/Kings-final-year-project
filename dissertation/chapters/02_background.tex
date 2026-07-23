@@ -18,18 +18,18 @@ and the evaluation metrics used throughout.
 \label{sec:bg-emotion}
 
 Two broad traditions describe human affect. The \textit{discrete} view, associated
-with basic-emotion theory \citep{ekman1992argument}, holds that a small set of
+with basic-emotion theory \cite{ekman1992argument}, holds that a small set of
 categorical emotions, typically happiness, sadness, fear, disgust, surprise and
 anger, are universal and neurophysiologically distinct. The \textit{dimensional}
 view instead places affect in a continuous low-dimensional space, most commonly the
-valence--arousal plane of the circumplex model \citep{russell1980}, where valence
+valence--arousal plane of the circumplex model \cite{russell1980}, where valence
 captures the pleasant--unpleasant axis and arousal the calm--excited axis. The two
 views are complementary rather than contradictory: discrete emotions can be located
 as regions within the dimensional space, and arousal in particular is a useful lens
 for interpreting which categories are easier or harder to distinguish from
 physiological signals.
 
-SEED-VII \citep{jiang2025seed7} adopts the discrete formulation with seven classes:
+SEED-VII \cite{jiang2025seed7} adopts the discrete formulation with seven classes:
 the six basic emotions plus a neutral reference state, indexed happy, sad, fear,
 disgust, surprise, anger and neutral. A discrete, seven-class target frames the
 recognition problem as multi-class classification, which motivates the metrics of
@@ -47,16 +47,16 @@ used directly for emotion recognition; instead the signal is decomposed into
 canonical frequency bands, delta, theta, alpha, beta and gamma, because distinct
 bands are associated with distinct cognitive and affective processes, and band power
 is a more stable and discriminative descriptor than the raw waveform
-\citep{zheng2015investigating,alarcao2017emotions,craik2019deep}.
+\cite{zheng2015investigating,alarcao2017emotions,craik2019deep}.
 
 The specific feature used here is \textit{differential entropy} (DE)
-\citep{duan2013differential}. For a band-limited signal segment that is
+\cite{duan2013differential}. For a band-limited signal segment that is
 approximately Gaussian, the differential entropy reduces to a simple function of the
 segment variance, given in Equation~\ref{eq:de} of Chapter~\ref{ch:approach}; it is
 therefore monotonically related to the logarithm of band power and inherits band
 power's discriminative properties while compressing the dynamic range in a way that
 suits neural-network training. DE has become the de facto standard descriptor for
-affective EEG on the SEED family of datasets \citep{zheng2015investigating}.
+affective EEG on the SEED family of datasets \cite{zheng2015investigating}.
 Computing one DE value per channel and per band over each analysis window yields a
 feature of dimension $62 \times 5 = 310$; this 310-dimensional vector, one per
 four-second window, is the EEG representation used throughout the project. The
@@ -70,7 +70,7 @@ constraint later scopes out raw-signal foundation models
 DE features computed from short, non-overlapping windows are noisy, because each
 window sees only a brief slice of an ongoing emotional response. To suppress this
 noise, the SEED pipeline smooths the DE time-series with a \textit{linear dynamical
-system} (LDS) \citep{shi2013eeg}. An LDS models the true affective state as a latent
+system} (LDS) \cite{shi2013eeg}. An LDS models the true affective state as a latent
 variable that evolves slowly and smoothly over time, and treats each observed DE
 window as a noisy measurement of that latent state. Filtering the sequence through
 the model replaces each raw window with an estimate that borrows strength from its
@@ -99,7 +99,7 @@ different physiological mechanisms from the cortical activity measured by EEG.
 Because the two modalities are only partially correlated, they complement each
 other: eye-movement statistics can disambiguate emotional states that look similar in
 band-power space, and fusing EEG with eye signals has been shown to outperform either
-modality alone \citep{zheng2019emotiometer}. One asymmetry is worth noting here and
+modality alone \cite{zheng2019emotiometer}. One asymmetry is worth noting here and
 is revisited as future work: the eye features are not subjected to the same LDS
 smoothing as the DE features, so they should be less prone to the within-clip
 redundancy discussed above.
@@ -108,7 +108,7 @@ redundancy discussed above.
 \label{sec:bg-transformer}
 
 The model replicated in this project is built from transformer blocks
-\citep{vaswani2017attention}. The core operation is \textit{self-attention}, in
+\cite{vaswani2017attention}. The core operation is \textit{self-attention}, in
 which every element of an input sequence computes a weighted combination of all
 elements, with the weights determined by learned query--key compatibilities; this
 lets the model relate distant parts of the input without the locality constraints of
@@ -116,12 +116,12 @@ convolution. \textit{Multi-head} attention runs several such attention operation
 parallel over learned projections of the input, allowing different heads to
 specialise in different relationships, before recombining their outputs. Each block
 interleaves attention with a position-wise feed-forward network and uses residual
-connections and layer normalisation \citep{ba2016layer} to remain trainable at depth,
-in contrast to the batch normalisation \citep{ioffe2015batch} prevalent in convolutional models.
+connections and layer normalisation \cite{ba2016layer} to remain trainable at depth,
+in contrast to the batch normalisation \cite{ioffe2015batch} prevalent in convolutional models.
 
 Transformers were adapted from sequences to fixed-dimensional inputs by treating a
 small set of learned or projected tokens as the sequence, a design popularised for
-images \citep{dosovitskiy2021image}. A recurring device from that line of work,
+images \cite{dosovitskiy2021image}. A recurring device from that line of work,
 used by the model here, is the \textit{classification token} (\textbf{CLS}): a
 dedicated token is prepended to the sequence, attends to all the content tokens
 through the transformer stack, and its final representation is used as the pooled
@@ -183,8 +183,8 @@ confidence matches its empirical accuracy, so that predictions made with 70\,\%
 confidence are correct about 70\,\% of the time. Calibration is quantified by the
 \textit{expected calibration error} (ECE), which bins predictions by confidence and
 averages the absolute gap between confidence and accuracy within each bin, and it is
-visualised with reliability diagrams \citep{guo2017calibration,niculescu2005predicting}.
+visualised with reliability diagrams \cite{guo2017calibration,niculescu2005predicting}.
 Calibration matters for the deployable demonstrator, where a trustworthy confidence
-signal, obtained here through Monte-Carlo dropout \citep{gal2016dropout} (a lightweight
-alternative to predictive ensembles \citep{lakshminarayanan2017simple}), is more useful
+signal, obtained here through Monte-Carlo dropout \cite{gal2016dropout} (a lightweight
+alternative to predictive ensembles \cite{lakshminarayanan2017simple}), is more useful
 than a bare prediction. It is revisited in Section~\ref{sec:res-demo}.
