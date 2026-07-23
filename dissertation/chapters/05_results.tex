@@ -10,7 +10,7 @@
 This chapter reports the quantitative outcomes of the investigation described in
 Chapter~\ref{ch:approach}. Unless otherwise stated, all accuracies are
 subject-dependent, four-fold cross-validation results on SEED-VII
-\cite{jiang2025seed7}, and where a standard deviation is given it is taken across the
+\citep{jiang2025seed7}, and where a standard deviation is given it is taken across the
 20 subjects. The chapter runs from the initial broken-protocol run through the honest
 baselines and the five-phase diagnosis to the central leakage result, then the
 per-class analysis, the Phase-2 nulls, and the demonstrator calibration.
@@ -230,7 +230,7 @@ correction for four comparisons ($\alpha_{\text{corrected}} = 0.0125$).
 
 The leakage inflation, comparing MAET at $b=44$ (\SI{71.45}{\percent}) with MAET at
 $b=64$ (\SI{48.25}{\percent}), is highly significant ($W=0$, $p=1.91\times10^{-6}$,
-Cohen's $d=3.72$ \cite{cohen1988statistical}; 95\,\% bootstrap CI on the mean difference:
+Cohen's $d=3.72$ \citep{cohen1988statistical}; 95\,\% bootstrap CI on the mean difference:
 $[{+}20.56,\,{+}25.92]$\,pp). A Cohen's $d$ of 3.72 is among the largest effect
 sizes observable in paired data and reflects the fact that every one of the 20
 subjects scored higher under the leaky protocol. The MAET honest baseline
@@ -307,7 +307,7 @@ cognitively mediated end of the space, where the band-power signature is weaker 
 less distinctive; disgust in particular is a low-arousal, appraisal-driven emotion
 whose electroencephalographic correlates overlap with those of sadness, mild
 happiness and anger. This ordering matches the difficulty patterns repeatedly
-reported in the EEG-emotion literature \cite{zheng2015investigating}, and it holds
+reported in the EEG-emotion literature \citep{zheng2015investigating}, and it holds
 under the honest, leak-free protocol. It therefore reflects how much
 emotion-discriminative information the DE features actually carry, not an artefact of
 the evaluation protocol: the leakage that inflates overall accuracy does not
@@ -457,7 +457,7 @@ The CPU-only demonstrator wraps the honest-protocol model with Monte-Carlo dropo
 uncertainty (Equation~\ref{eq:entropy}), reporting the predicted emotion, per-class
 probabilities, and a confidence signal derived from predictive entropy and
 epistemic uncertainty. Calibration was assessed with the expected calibration
-error \cite{guo2017calibration} and reliability diagrams.
+error \citep{guo2017calibration} and reliability diagrams.
 
 The MAET demonstrator obtained an ECE of \num{0.464} (10 equal-width bins,
 $n=838$ test windows from Subject~1 Fold~0, 30 MC-Dropout samples), indicating

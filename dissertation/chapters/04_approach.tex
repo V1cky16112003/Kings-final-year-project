@@ -10,9 +10,9 @@
 \label{sec:approach-overview}
 
 This chapter describes the methodology used to investigate multimodal emotion
-recognition on the SEED-VII dataset \cite{jiang2025seed7}. The work began as an
+recognition on the SEED-VII dataset \citep{jiang2025seed7}. The work began as an
 exact replication of the \textit{Multimodal Adaptive Emotion Transformer} (MAET)
-\cite{jiang2025seed7}, aiming to reproduce the reported subject-dependent multimodal
+\citep{jiang2025seed7}, aiming to reproduce the reported subject-dependent multimodal
 accuracy of \SI{71.28}{\percent} (Table~IV of the source paper: EEG combined with
 eye-tracking, seven emotion classes, four-fold cross-validation). When replication
 under progressively more careful protocols failed to approach this figure, the
@@ -33,12 +33,12 @@ divergence from the published model.
 \section{Dataset and Feature Representation}
 \label{sec:approach-data}
 
-All experiments use SEED-VII \cite{jiang2025seed7}, which comprises recordings
+All experiments use SEED-VII \citep{jiang2025seed7}, which comprises recordings
 from $S = 20$ subjects, each participating in four sessions in which 80 emotional
 video clips are viewed, eliciting $C = 7$ discrete emotion classes: happy, sad,
 fear, disgust, surprise, anger and neutral (indexed 0--6 respectively). Two
 modalities are used. The electroencephalography (EEG) modality is represented as
-\textit{differential entropy} (DE) features \cite{duan2013differential},
+\textit{differential entropy} (DE) features \citep{duan2013differential},
 computed over 62 channels and five frequency bands (delta, theta, alpha, beta,
 gamma), yielding a feature vector $\textbf{x}_{\text{eeg}} \in \mathbb{R}^{310}$
 per four-second, non-overlapping window. For a signal segment modelled as a
@@ -48,8 +48,8 @@ Gaussian with variance $\sigma^{2}$, the differential entropy reduces to
     \label{eq:de}
 \end{equation}
 which is monotonic in log-band-power and is the standard affective-EEG descriptor
-\cite{zheng2015investigating}. The DE features are smoothed across time using a
-\textit{linear dynamical system} (LDS) \cite{shi2013eeg},
+\citep{zheng2015investigating}. The DE features are smoothed across time using a
+\textit{linear dynamical system} (LDS) \citep{shi2013eeg},
 which attenuates within-clip variance and is a central factor in the leakage
 phenomenon analysed later (Section~\ref{sec:approach-investigation}). The
 eye-tracking modality is represented as a 33-dimensional feature vector
@@ -64,7 +64,7 @@ macro-averaged metrics alongside accuracy
 \label{sec:approach-maet}
 
 The MAET model was reimplemented to match the official reference implementation
-\cite{jiang2025seed7} line-for-line. The forward pipeline is summarised in
+\citep{jiang2025seed7} line-for-line. The forward pipeline is summarised in
 Figure~\ref{fig:maet-arch}. Each modality is first projected by a
 \textit{MultiViewEmbedding} module that produces $v = 5$ view tokens together with
 a modality-specific classification token, giving token sequences
@@ -75,15 +75,15 @@ $L_{a} = 2$ \textit{Adaptive Transformer} blocks, followed by $L_{m} = 1$
 two classification tokens are then combined by an attention-based fusion step, and
 a single linear layer maps the fused representation to $C = 7$ logits. Each
 transformer block follows the standard multi-head self-attention and feed-forward
-design \cite{vaswani2017attention},
-augmented with LayerScale \cite{touvron2021going}
-(initial value 0.1) and stochastic depth (DropPath) \cite{huang2016deep}.
+design \citep{vaswani2017attention},
+augmented with LayerScale \citep{touvron2021going}
+(initial value 0.1) and stochastic depth (DropPath) \citep{huang2016deep}.
 
 The hyperparameters replicate the published configuration: embedding dimension
 $d = 64$, $H = 4$ attention heads, depth 3 (two adaptive plus one mixture), MLP
 expansion ratio 4.0, query--key--value bias enabled, mixed-feed-forward start
 index 2, and dropout, attention dropout and drop-path rates all set to 0.1.
-Optimisation uses AdamW \cite{loshchilov2019decoupled}
+Optimisation uses AdamW \citep{loshchilov2019decoupled}
 with a cosine schedule and a ten-epoch linear warm-up, batch size 64, and a fixed
 budget of 200 epochs. The model exposes the interface
 \texttt{model(eeg=$\cdot$, eye=$\cdot$)} and returns per-class logits and
@@ -101,7 +101,7 @@ probabilities.
     two Adaptive Transformer blocks and one Mixture Transformer block, fused via
     attention over the two \textbf{CLS} tokens, and classified into seven emotions.
     Replicated line-for-line from the official implementation
-    \cite{jiang2025seed7}.}
+    \citep{jiang2025seed7}.}
     \label{fig:maet-arch}
 \end{figure}
 
@@ -168,7 +168,7 @@ subjects.
 \paragraph{Phase 4 --- window-level split.}
 To test the leakage hypothesis directly, the four-fold split was performed at
 \textit{individual-window} granularity using stratified $k$-fold partitioning
-\cite{pedregosa2011scikit},
+\citep{pedregosa2011scikit},
 ignoring clip identity entirely. Because LDS smoothing makes windows from the
 same clip near-duplicate vectors, this scatters near-duplicates across the
 train/test boundary.
@@ -299,7 +299,7 @@ unlucky run.
 \label{sec:approach-candidates}
 
 \paragraph{Self-supervised masked-feature pretraining.}
-Following the masked-reconstruction paradigm \cite{he2022masked},
+Following the masked-reconstruction paradigm \citep{he2022masked},
 unlabelled windows pooled across all 20 subjects were used to pretrain the MAET
 encoder by reconstructing masked DE features, after which the encoder was
 fine-tuned per subject. Three conditions were compared under a go/no-go ablation:
@@ -308,7 +308,7 @@ probe on the pretrained representation.
 
 \paragraph{DAMS-GCT.}
 A graph-based comparison model combining a graph-convolutional spatial encoder
-\cite{kipf2017semi}
+\citep{kipf2017semi}
 over the 62-channel $\times$ 5-band DE structure, cross-modal attention, and
 Monte-Carlo dropout was evaluated natively across all 20 subjects. An eye-feature
 encoder ($33 \rightarrow 256$) was added to reconcile the eye modality with the
@@ -365,8 +365,8 @@ Because the dataset is class-imbalanced, all results are reported using
 macro-averaged F1 and per-class recall alongside overall accuracy, computed post
 hoc from saved predictions without any retraining. For the deployable
 demonstrator, predictive uncertainty was obtained by Monte-Carlo dropout
-\cite{gal2016dropout} (a computationally lightweight alternative to predictive
-ensembles \cite{lakshminarayanan2017simple}), in which $T$ stochastic forward passes
+\citep{gal2016dropout} (a computationally lightweight alternative to predictive
+ensembles \citep{lakshminarayanan2017simple}), in which $T$ stochastic forward passes
 with dropout enabled
 yield a predictive distribution whose mean $\bar{\textbf{p}}$ gives the class
 probabilities and whose predictive entropy

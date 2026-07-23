@@ -22,8 +22,8 @@ voluntary control, while eye-tracking captures oculomotor and pupillary response
 that index attention and arousal. Because the two modalities are governed by partly
 different mechanisms, combining them is more informative than either alone, and
 multimodal EEG--eye emotion recognition has become an active research area
-\cite{zheng2019emotiometer}. This dissertation works in that multimodal setting, on
-the recent SEED-VII benchmark \cite{jiang2025seed7}.
+\citep{zheng2019emotiometer}. This dissertation works in that multimodal setting, on
+the recent SEED-VII benchmark \citep{jiang2025seed7}.
 
 The applications make the demand for reliability concrete. A system that tracks
 affective state passively and continuously could support the early detection of
@@ -45,14 +45,14 @@ for this work.
 
 Machine learning has confronted a growing reproducibility crisis, in which reported
 benchmark results frequently fail to survive independent, careful re-evaluation
-\cite{kapoor2023leakage}.
+\citep{kapoor2023leakage}.
 One common cause is \textit{data leakage}: information from the test set flows into
 training, which inflates measured performance while leaving the training procedure
-superficially unchanged \cite{kapoor2023leakage}.
+superficially unchanged \citep{kapoor2023leakage}.
 The problem is especially acute in neurophysiological machine learning, where the
 signals are temporally correlated and heavily preprocessed, so that an apparently
 innocuous choice of cross-validation split can place near-duplicate samples on both
-sides of the train/test boundary \cite{kapoor2023leakage}.
+sides of the train/test boundary \citep{kapoor2023leakage}.
 
 Leakage is particularly hard to spot in physiological time-series, for two reasons
 that compound each other. First, the raw signals are strongly autocorrelated.
@@ -71,10 +71,10 @@ well-documented counter-example, one published number shown step by step to be a
 leakage artefact alongside the honest number that replaces it, can be more useful
 than another incremental model, because it turns an abstract methodological warning
 into a concrete result that others can check against their own benchmarks
-\cite{kapoor2023leakage}.
+\citep{kapoor2023leakage}.
 
 This dissertation examines one such case. On SEED-VII, the MAET model reports a
-subject-dependent multimodal accuracy of \SI{71.28}{\percent} \cite{jiang2025seed7}.
+subject-dependent multimodal accuracy of \SI{71.28}{\percent} \citep{jiang2025seed7}.
 Reproducing that figure with an architecture copied line-for-line from the official
 implementation proved impossible under any careful evaluation protocol. Rather than
 record this as a replication failure and move on, the project turned the shortfall
