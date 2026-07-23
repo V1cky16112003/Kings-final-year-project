@@ -5,9 +5,9 @@
 %
 %  Compile:  pdflatex main -> bibtex main -> pdflatex main -> pdflatex main
 %
-%  NOTE ON CITATIONS: the report uses \cite{} (natbib numeric, IEEE style).
-%  Bibliography entries live in ../references.bib (repo root, reused).
-%  Style: ieeetr — numbered references ordered by appearance.
+%  NOTE ON CITATIONS: natbib author-year (\citep, \citealp).
+%  Bibliography is a manual thebibliography in chapters/99_bibliography.tex,
+%  ordered and formatted to APA 7th edition with DOIs.
 % =====================================================================
 \documentclass[11pt,a4paper]{report}
 
@@ -31,9 +31,9 @@
 \usepackage{siunitx}
 \sisetup{detect-weight=true, detect-family=true}
 
-% ---- Citations (author-year, APA style) ----
+% ---- Citations (natbib author-year, APA 7th manual bibliography) ----
 \usepackage[round,authoryear]{natbib}
-\bibliographystyle{apalike}
+\renewcommand{\bibname}{References}
 
 % ---- Hyperlinks (load late) ----
 \usepackage[hidelinks]{hyperref}
@@ -119,7 +119,7 @@ for the degree of MSc Data Science.\par}
 % =====================================================================
 %  REFERENCES
 % =====================================================================
-\bibliography{../references}
+\input{chapters/99_bibliography}
 
 % =====================================================================
 %  APPENDICES
