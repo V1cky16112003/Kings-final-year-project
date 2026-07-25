@@ -60,6 +60,51 @@ emotions plus 8 neutral clips ($12 \times 6 + 8 = 80$), which motivates the use 
 macro-averaged metrics alongside accuracy
 (Section~\ref{sec:approach-uncertainty}).
 
+\subsection{External Validation Dataset: MultiPhysio-HRC}
+\label{sec:approach-multiphysio}
+
+A leakage argument established on a single dataset cannot distinguish a property
+of that dataset from a property of the evaluation protocol. To separate the two,
+the block-size analysis of Section~\ref{sec:approach-investigation} is repeated
+on MultiPhysio-HRC \cite{multiphysio2025}, a psychophysiological dataset
+collected at SUPSI during industrial human--robot collaboration. It was selected
+because it shares no relevant property with SEED-VII: a different laboratory, a
+12-channel \textit{dry} Bitbrain Diadem headset rather than a 62-channel wet
+NeuroScan system, stress and workload induction through cognitive and
+manipulation tasks rather than film clips, and---most importantly---features
+that are \textit{not} LDS-smoothed. Since LDS smoothing is the mechanism
+hypothesised to drive the SEED-VII cliff, its absence here makes the comparison
+diagnostic rather than merely confirmatory.
+
+The published feature table provides 88 EEG descriptors per five-second window
+(12 channels $\times$ five band powers, sample entropy and differential entropy,
+plus four hemispheric ratios), indexed by participant, task, repetition and
+window. A trial---the analogue of a SEED-VII clip---is one
+(participant, task, repetition) triple, and the window index within it supplies
+the temporal ordering that the block construction requires. Labels are the
+post-task questionnaires; STAI-Y1 state anxiety is used as the target,
+binarised at each participant's own median trial score. A per-participant split
+is necessary because participants use rating scales very differently, and a
+fixed threshold leaves roughly 40\% of the cohort with too few minority-class
+trials to support a stratified four-fold split at trial level. After applying
+the join corrections described in Appendix~\ref{app:experiments} and
+excluding participants with fewer than four trials per class, the cohort
+comprises 44 participants, 665 trials and 31{,}733 windows, with a
+majority-class floor of 61.56\%.
+
+This validation is deliberately unimodal. The leakage mechanism under
+examination concerns temporal autocorrelation among EEG feature windows, and the
+only candidate second modalities in this dataset are unsuitable: the facial
+action units are frame-level and carry no window index, while the peripheral
+physiological features are computed over sixty-second windows, so broadcasting
+them across the twelve five-second EEG windows they span would manufacture
+precisely the within-trial leakage the experiment is designed to measure. MAET
+accepts unimodal EEG input by construction, so no architectural change is
+required. All model and optimisation hyperparameters are held at the SEED-VII
+values, and only the input and output dimensions differ; any change in the
+resulting curve is therefore attributable to the dataset rather than to a
+difference in configuration.
+
 \section{MAET Architecture Replication}
 \label{sec:approach-maet}
 
@@ -359,41 +404,21 @@ promoted to a full 20-subject, seed-averaged run. This conserves compute for
 candidates that show a genuine signal on the small cohort, and it records an early
 null as a legitimate outcome rather than an inconclusive one.
 
-\section{Uncertainty Quantification, Metrics and Demonstrator}
+\section{Evaluation Metrics}
 \label{sec:approach-uncertainty}
 
 Because the dataset is class-imbalanced, all results are reported using
 macro-averaged F1 and per-class recall alongside overall accuracy, computed post
-hoc from saved predictions without any retraining. For the deployable
-demonstrator, predictive uncertainty was obtained by Monte-Carlo dropout
-\cite{gal2016dropout} (a computationally lightweight alternative to predictive
-ensembles \cite{lakshminarayanan2017simple}), in which $T$ stochastic forward passes
-with dropout enabled
-yield a predictive distribution whose mean $\bar{\textbf{p}}$ gives the class
-probabilities and whose predictive entropy
-\begin{equation}
-    H(\bar{\textbf{p}}) = -\sum_{c=1}^{C} \bar{p}_{c}\,\ln \bar{p}_{c}
-    \label{eq:entropy}
-\end{equation}
-is used as a calibrated confidence signal, its calibration assessed by expected
-calibration error and reliability diagrams. The demonstrator itself is a CPU-only
-interactive application exposing
-$\texttt{predict}(\textbf{x}_{\text{eeg}}, \textbf{x}_{\text{eye}}) \rightarrow
-\{\text{emotion}, \text{per-class probabilities}, \text{confidence}\}$.
-An evidential-uncertainty path based on Dirichlet classification and Normal-inverse-Gamma
-regression heads \cite{sensoy2018evidential} was also implemented in the codebase
-(\texttt{src/models/uncertainty.py}) but not adopted for the demonstrator: MC-Dropout
-was preferred for its lower implementation overhead and direct compatibility with the
-unmodified MAET forward pass.
+hoc from saved predictions without any retraining.
 
 \section{Reproducibility Engineering}
 \label{sec:approach-repro}
 
 The original training framework serialised no artefacts: fold checkpoints were
 written to temporary files and deleted, and the $z$-score statistics were computed
-in memory and discarded. To support the demonstrator and independent verification,
-an export pipeline was built to save the trained weights together with the exact
-standardisation statistics on which each result depended. The codebase was then
+in memory and discarded. To support independent verification, an export pipeline
+was built to save the trained weights together with the exact standardisation
+statistics on which each result depended. The codebase was then
 consolidated to a single canonical evaluation path, documented in a reproduction
 guide with pinned dependencies, fixed seeds, an offline installation self-test,
 and unit tests covering the intensity-weighted loss and multitask training paths

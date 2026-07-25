@@ -178,13 +178,3 @@ therefore gives a faithful picture of whether performance is broad-based or
 concentrated on easy classes, and it is the reason those metrics accompany every
 result in Chapter~\ref{ch:results}.
 
-A separate axis of quality is \textit{calibration}: whether a model's stated
-confidence matches its empirical accuracy, so that predictions made with 70\,\%
-confidence are correct about 70\,\% of the time. Calibration is quantified by the
-\textit{expected calibration error} (ECE), which bins predictions by confidence and
-averages the absolute gap between confidence and accuracy within each bin, and it is
-visualised with reliability diagrams \cite{guo2017calibration,niculescu2005predicting}.
-Calibration matters for the deployable demonstrator, where a trustworthy confidence
-signal, obtained here through Monte-Carlo dropout \cite{gal2016dropout} (a lightweight
-alternative to predictive ensembles \cite{lakshminarayanan2017simple}), is more useful
-than a bare prediction. It is revisited in Section~\ref{sec:res-demo}.

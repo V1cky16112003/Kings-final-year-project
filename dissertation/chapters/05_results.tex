@@ -13,7 +13,7 @@ subject-dependent, four-fold cross-validation results on SEED-VII
 \cite{jiang2025seed7}, and where a standard deviation is given it is taken across the
 20 subjects. The chapter runs from the initial broken-protocol run through the honest
 baselines and the five-phase diagnosis to the central leakage result, then the
-per-class analysis, the Phase-2 nulls, and the demonstrator calibration.
+per-class analysis, and the Phase-2 nulls.
 
 \section{Starting Point: The Broken-Protocol Run}
 \label{sec:res-broken}
@@ -456,46 +456,6 @@ establish significance. The unimodal comparison, with 7--8 percentage point effe
 is the more reliable finding. The study's diagnostic purpose is to confirm that the
 honest-protocol model is genuinely multimodal and to rule out pathological
 over-reliance on any single frequency band, both of which it achieves.
-
-\section{Demonstrator Calibration}
-\label{sec:res-demo}
-
-The CPU-only demonstrator wraps the honest-protocol model with Monte-Carlo dropout
-uncertainty (Equation~\ref{eq:entropy}), reporting the predicted emotion, per-class
-probabilities, and a confidence signal derived from predictive entropy and
-epistemic uncertainty. Calibration was assessed with the expected calibration
-error \cite{guo2017calibration} and reliability diagrams.
-
-The MAET demonstrator obtained an ECE of \num{0.464} (10 equal-width bins,
-$n=838$ test windows from Subject~1 Fold~0, 30 MC-Dropout samples), indicating
-severe overconfidence: mean predicted confidence was \SI{88.6}{\percent} against
-an actual accuracy of \SI{42.1}{\percent}. The reliability diagram
-(Figure~\ref{fig:maet-reliability}) shows that 63\% of predictions fall into the
-highest-confidence bin $[0.90, 1.00]$, yet only \SI{48.6}{\percent} of those are
-correct. The single positive finding is that MC-Dropout entropy correctly
-discriminates correct from incorrect predictions: entropy on wrong predictions
-($H=0.336$) exceeds that on correct predictions ($H=0.208$), a gap of $+0.127$
-nats, confirming the uncertainty signal is informative even when confidence is
-miscalibrated.
-
-\begin{figure}[ht]
-    \centering
-    \includegraphics[width=\linewidth]{experiments/w4_inference_demo/figures/maet_reliability.png}
-    \caption{Reliability diagram and entropy distributions for the MAET
-    demonstrator (Subject~1, Fold~0, honest protocol; 30 MC-Dropout samples,
-    $n=838$ test windows). \textit{Left:} empirical accuracy per confidence bin
-    versus the diagonal (perfect calibration); ECE $= 0.464$, indicating severe
-    overconfidence. \textit{Right:} predictive-entropy distribution for correct
-    versus incorrect predictions; entropy is higher on errors by $+0.127$\,nats,
-    confirming the uncertainty signal is informative.}
-    \label{fig:maet-reliability}
-\end{figure}
-
-Because the underlying framework originally saved no checkpoints or standardisation
-statistics (both were discarded at the end of each fold), an export pipeline was
-needed to reconstruct a deployable model consistent with the honest-protocol
-results. The demonstrator therefore runs the same model whose accuracy is reported in
-Section~\ref{sec:res-baselines}, not a separately trained artefact.
 
 \section{Synthesis: A Single Evidentiary Chain}
 \label{sec:res-synthesis}

@@ -6,8 +6,8 @@
 
 The full source code for this project — including the MAET replication,
 the partial-leakage block-size sweep, the DAMS-GCT implementation, the
-self-supervised pretraining pipeline, the IA-MAET variants, and the
-CPU-only demonstrator — is maintained in a private Git repository hosted
+self-supervised pretraining pipeline, and the IA-MAET variants — is maintained
+in a private Git repository hosted
 on GitHub at:
 
 \begin{center}
@@ -28,7 +28,7 @@ seeds, dataset paths, and an offline installation self-test
 (\texttt{verify\_install.py}) that can be run without GPU access to
 confirm the environment before submitting a cluster job. All trained
 checkpoints and $z$-score standardisation statistics are exportable via
-\texttt{export\_checkpoint.py} and are required by the demonstrator.
+\texttt{export\_checkpoint.py} for independent verification.
 
 % =====================================================================
 %  Appendix B — Complete Experiment Log
@@ -274,13 +274,11 @@ Effect below seed-noise floor; not promoted to full-cohort evaluation \\
 
 %--- Evidential uncertainty ---------------------------------------------
 Evidential deep learning uncertainty path: Dirichlet classification and
-Normal-inverse-Gamma regression heads for the demonstrator &
+Normal-inverse-Gamma regression heads &
 Engineering &
 Implemented in \texttt{src/models/uncertainty.py} &
 Scoped out &
-MC-Dropout preferred for lower overhead and direct compatibility with
-unmodified MAET forward pass; evidential path retained in codebase but
-not adopted \\
+Not adopted; retained in codebase for potential future use \\
 \addlinespace
 
 %--- LaBraM / raw-EEG ---------------------------------------------------
@@ -302,16 +300,6 @@ Yes &
 Confirms both modalities genuinely contribute; no single frequency band
 is individually critical \\
 \addlinespace
-
-%--- Demonstrator calibration -------------------------------------------
-MC-Dropout calibration assessment: MAET demonstrator; Subject 1, Fold 0;
-30 forward passes; 838 test windows &
-Demonstrator &
-ECE $= 0.464$; entropy gap correct/incorrect: $+0.127$\,nats &
-Yes &
-Severe overconfidence in raw confidence; uncertainty signal is
-nonetheless informative for discriminating correct from incorrect
-predictions \\
 
 %--- External validation on a second dataset -----------------------------
 Dataset selection for external validation: MultiPhysio-HRC vs SEED-IV/V &
