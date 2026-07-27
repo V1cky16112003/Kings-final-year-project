@@ -66,9 +66,9 @@ First, an oracle-over-the-hyperparameter-grid ceiling, selecting the best of the
 percentage points short of the target; even this optimistic, non-operational upper
 bound does not close the gap. Second, a cross-check against the source paper's own
 Table~VI, for the matched condition (unfiltered features, LDS smoothing disabled),
-reproduces \SI{52.86}{\percent} against the paper's comparable figure, which confirms
-that the replicated pipeline is faithful and that the gap belongs to the evaluation
-protocol, not the model implementation. Model capacity was ruled out too: raising the
+places the paper's figure at \SI{52.86}{\percent} against our \SI{53.41}{\percent}
+under the same condition, which confirms that the replicated pipeline is faithful
+and that the gap belongs to the evaluation protocol, not the model implementation. Model capacity was ruled out too: raising the
 embedding dimension to 256 lifted accuracy only to \SI{54.79}{\percent}, a gain of
 1.38 percentage points over the headline baseline, so the honest ceiling is not
 capacity-limited.
@@ -233,6 +233,17 @@ all protocol and model contrasts were subjected to paired Wilcoxon signed-rank t
 using the 20 per-subject accuracy values as paired observations, with Bonferroni
 correction for four comparisons ($\alpha_{\text{corrected}} = 0.0125$).
 
+All tests in this section are computed within the block-size sweep harness, so the
+leak-free arm is the $b=64$ sweep point (\SI{48.25}{\percent}) rather than the
+paper-faithful headline baseline of \SI{53.40}{\percent} reported in
+Section~\ref{sec:res-baselines}; the two differ in preprocessing convention, and
+pairing both arms within the same harness is what makes the per-subject comparison
+valid. The \SI{48.25}{\percent} sweep point should not be confused with the
+\SI{48.20}{\percent} fully-isolated protocol also reported in
+Section~\ref{sec:res-baselines}, which is a separate experiment using stricter
+train/test isolation. These three figures are not contradictions or rounding
+variants of one another; they are three distinct experimental conditions.
+
 The leakage inflation, comparing MAET at $b=44$ (\SI{71.45}{\percent}) with MAET at
 $b=64$ (\SI{48.25}{\percent}), is highly significant ($W=0$, $p=1.91\times10^{-6}$,
 Cohen's $d=3.72$ \cite{cohen1988statistical}; 95\,\% bootstrap CI on the mean difference:
@@ -249,12 +260,13 @@ $[{+}1.35,\,{+}7.10]$\,pp), confirming the DAMS-GCT null as a genuine performanc
 shortfall. Under the leaky protocol, MAET (\SI{71.45}{\percent}) also significantly
 outperforms DAMS-GCT (\SI{66.85}{\percent}; $W=10$, $p=8.20\times10^{-5}$,
 $d=1.14$; 95\,\% CI: $[{+}2.95,\,{+}6.38]$\,pp). Crucially, the leakage-induced
-inflation is $+23.19$\,pp for MAET, $+22.82$\,pp for DAMS-GCT, and approximately
-$+23$\,pp for the Intensity-Aware MAET variants (honest: \SIrange{47}{48}{\percent};
-leaky block-$\approx$44: consistent with the same inflated range), nearly identical
-across three architecturally unrelated models. This three-way convergence is a
-further diagnostic: the inflated accuracy is a property of the data-partitioning
-scheme, not of any particular architectural choice.
+inflation is $+23.19$\,pp for MAET, $+22.82$\,pp for DAMS-GCT, and
+\SIrange{24.5}{25.4}{pp} for the three Intensity-Aware MAET variants (honest:
+\SIrange{47.1}{48.1}{\percent}; leaky: \SIrange{72.4}{72.6}{\percent}) --- all
+within \SI{2.5}{pp} of one another despite the models being architecturally
+unrelated. This convergence is a further diagnostic: the inflated accuracy is a
+property of the data-partitioning scheme, not of any particular architectural
+choice.
 
 \section{Per-Class Error Analysis}
 \label{sec:res-perclass}
@@ -327,9 +339,11 @@ or broken result.
 \label{sec:res-phase2}
 
 The Phase-2 study asked whether modern methods recover the roughly 18
-percentage points of accuracy lost to the honest protocol, all evaluated under the
-same paper-faithful protocol and seed-averaging regime of
-Section~\ref{sec:approach-seed}.
+percentage points of accuracy lost to the honest protocol. DAMS-GCT and the
+Intensity-Aware MAET variants were evaluated under the same paper-faithful
+protocol and seed-averaging regime as Section~\ref{sec:approach-seed}; the SSL
+pretraining study used a three-subject go/no-go gate (subjects~1--3) as a
+resource-efficient screen before committing to a full-cohort run.
 
 Self-supervised masked-feature pretraining produced no gain. Under the go/no-go
 ablation, training from scratch reached \SI{42.83}{\percent}, fine-tuning the
@@ -483,10 +497,10 @@ a binary median split, every figure must be read against the
         2 windows               & 10  & 77.16 & 13.81 & 0.6957 \\
         4 windows               & 20  & 76.38 & 13.62 & 0.6874 \\
         8 windows               & 40  & 75.44 & 13.47 & 0.6762 \\
-        16 windows              & 80  & 73.64 & 13.10 & 0.6559 \\
-        32 windows              & 160 & 69.22 & 12.28 & 0.6020 \\
+        16 windows              & 80  & 73.64 & 12.89 & 0.6559 \\
+        32 windows              & 160 & 69.22 & 12.94 & 0.6020 \\
         \midrule
-        Whole trial (honest)    & {$\approx$239} & 63.88 & 12.71 & 0.5348 \\
+        Whole trial (honest)    & {$\approx$239} & 63.88 & 12.86 & 0.5348 \\
         \midrule
         \multicolumn{2}{l}{\textit{Majority-class floor}} & 61.56 & {---} & {---} \\
         \bottomrule
@@ -552,12 +566,14 @@ the \SI{239}{\second} trial mean), so a sharper transition at finer resolution c
 be excluded, and the smoothing explanation should be read as consistent with the
 evidence rather than established by it --- which is why
 Section~\ref{sec:conc-future} proposes a SEED-family audit to test it directly.
-\textit{The cohort:} 44 of 52 participants and 732 of 824 labelled trials
-(\SI{88.8}{\percent}) were retained, the remainder lost to task-naming
-inconsistencies between the two published tables; more importantly the exclusion
-rule --- four trials per class after the median split --- is not independent of the
-label, so the retained cohort is mildly enriched for balanced STAI responders and
-the excluded eight are not a random sample.
+\textit{The cohort:} of 52 Day-1 participants, the join against the label table
+recovered 732 of 824 trials (\SI{88.8}{\percent}), with the remainder lost to
+task-naming inconsistencies between the two published CSV files; after additionally
+excluding the eight participants with fewer than four trials per class under the
+STAI-Y1 median split, the analysed cohort comprises 44 participants, 665 trials
+and 31{,}733 windows. More importantly, the exclusion rule is not independent of
+the label, so the retained cohort is mildly enriched for balanced STAI responders
+and the excluded eight are not a random sample.
 
 \section{Synthesis: A Single Evidentiary Chain}
 \label{sec:res-synthesis}
@@ -571,8 +587,9 @@ distribution-shifted folds as easily as it can overstate it through leakage. Tha
 motivated a disciplined, leak-free protocol. Repairing the three faults produced the
 honest baseline of \SI{53.40}{\percent} (Section~\ref{sec:res-baselines}), which the
 oracle-grid ceiling of \SI{58.21}{\percent}, the capacity check at
-\SI{54.79}{\percent}, and the Table~VI cross-check at \SI{52.86}{\percent} together
-fix as a genuine ceiling rather than an under-tuned or mis-implemented result. With a
+\SI{54.79}{\percent}, and the paper's own Table~VI figure of \SI{52.86}{\percent}
+for the matched condition together fix as a genuine ceiling rather than an
+under-tuned or mis-implemented result. With a
 trustworthy honest number in hand, the five-phase diagnosis
 (Section~\ref{sec:res-phases}) ruled out architecture, feature pipeline and
 hyperparameters, and through the \SI{100.00}{\percent} window-level result identified

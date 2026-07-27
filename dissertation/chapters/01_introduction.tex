@@ -109,7 +109,7 @@ directly.
 \section{Contributions}
 \label{sec:intro-contributions}
 
-The dissertation makes four contributions.
+The dissertation makes five contributions.
 
 \begin{enumerate}
     \item \textbf{A reproducibility critique.} The reported \SI{71.28}{\percent} is
@@ -143,6 +143,17 @@ The dissertation makes four contributions.
     set and towards the evaluation and data practices that actually govern reported
     performance.
 
+    \item \textbf{Cross-dataset external validation.} The leakage mechanism is
+    validated on an independent dataset, MultiPhysio-HRC (44 participants, industrial
+    human--robot-collaboration task, dry EEG without LDS smoothing from a different
+    laboratory). Window-level splitting again inflates accuracy by \SI{13.81}{pp}
+    ($p = 1.15\times10^{-8}$, $d = 1.115$), confirming that the mechanism generalises
+    beyond SEED-VII's laboratory, feature pipeline and task domain. Critically, the
+    honest result on this dataset is a null (\SI{63.88}{\percent} against a
+    majority-class floor of \SI{61.56}{\percent}, $p = 0.448$), demonstrating that
+    evaluation leakage can manufacture an apparently strong classifier from a dataset
+    where the model has no genuine discriminative power.
+
     \item \textbf{A reproducibility package.} A consolidated codebase with a single
     canonical evaluation path, pinned dependencies, fixed seeds and a documented
     reproduction procedure makes the whole critique independently verifiable: a third
@@ -151,8 +162,9 @@ The dissertation makes four contributions.
 \end{enumerate}
 
 Together, these contributions turn what began as a replication exercise into a
-critical study whose central results are a carefully established null and a quantified
-leakage--accuracy relationship.
+critical study whose central results are a carefully established null, a quantified
+leakage--accuracy relationship, and a cross-dataset demonstration that evaluation
+leakage is not specific to one benchmark.
 
 \section{Report Structure}
 \label{sec:intro-structure}
@@ -165,8 +177,11 @@ Chapter~\ref{ch:related} positions the work within the literature on the SEED fa
 multimodal fusion, graph and self-supervised methods, and reproducibility.
 Chapter~\ref{ch:approach} sets out the methodology: the faithful replication, the
 corrected evaluation protocol, the five-phase investigation and the
-leakage-robustness study. Chapter~\ref{ch:results} reports all quantitative outcomes,
-ending with the leakage cliff and the convergent nulls.
+leakage-robustness study. Chapter~\ref{ch:results} reports all quantitative outcomes: the honest
+baselines, the five-phase leakage diagnosis culminating in the accuracy cliff, a
+leakage-robustness study across three model families, a feature-importance
+ablation, external validation on the MultiPhysio-HRC dataset, and a cross-dataset
+synthesis with threats to validity.
 Chapter~\ref{ch:lsep} discusses the legal, social, ethical and professional issues
 raised by the work, and Chapter~\ref{ch:conclusion} concludes with the lessons learned
 and directions for future work.
