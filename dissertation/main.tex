@@ -18,7 +18,17 @@
 
 % ---- Encoding & fonts ----
 \usepackage[utf8]{inputenc}
-\usepackage[T1]{fontenc}
+% NOTE: [T1]{fontenc} is deliberately NOT loaded. With this TeX installation
+% (no lmodern, no cm-super), T1 forces the EC fonts, which exist only as
+% METAFONT bitmaps -- pdfTeX then embeds them as Type 3 bitmap fonts. Those
+% render poorly when zoomed or printed and carry no Unicode mapping at all, so
+% text extraction silently drops ligatures: "findings" came out as "ndings",
+% "differences" as "dierences", "floor" as "oor". That breaks copy-paste and
+% corrupts what plagiarism-detection software reads from the submitted PDF.
+% Staying on OT1 keeps the Type 1 Computer Modern fonts, which embed correctly.
+% The only real cost is hyphenation of accented words, and this text is English.
+\input{glyphtounicode}
+\pdfgentounicode=1
 
 % ---- Maths ----
 \usepackage{amsmath}

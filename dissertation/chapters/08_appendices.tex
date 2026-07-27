@@ -313,14 +313,15 @@ application on the critical path \\
 
 Join-integrity audit of the published MultiPhysio-HRC feature tables &
 External validation &
-Group match rate 448/824 naive; 575/824 with
-\texttt{Repetition}$+1$; \textbf{724/824} with
-\texttt{Repetition}$+1$ and \texttt{Class.lower()} &
+Trial match rate: 448/824 naive (54.4\%); 575/824 with
+\texttt{Repetition}$+1$; 724/824 adding \texttt{Class.lower()};
+\textbf{732/824 (88.8\%)} adding the task-name alias &
 Yes &
 \texttt{Repetition} is 0-indexed in the EEG table but 1-indexed in the
-label table, and task-name casing differs between them; both corrections
-are required, and the loader asserts a minimum joined-group count rather
-than degrading silently \\
+label table; task-name casing differs between them; and one task is named
+\texttt{vr-job-sim} in one table and \texttt{vr-job simulator} in the
+other. All three corrections are required, and the loader asserts a
+minimum joined-trial count rather than degrading silently \\
 
 Target-label selection for MultiPhysio-HRC (per-participant median split,
 $\geq 4$ trials per class) &

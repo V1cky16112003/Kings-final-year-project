@@ -457,6 +457,108 @@ is the more reliable finding. The study's diagnostic purpose is to confirm that 
 honest-protocol model is genuinely multimodal and to rule out pathological
 over-reliance on any single frequency band, both of which it achieves.
 
+\section{External Validation: MultiPhysio-HRC}
+\label{sec:res-external}
+
+The block-size sweep was repeated on MultiPhysio-HRC
+(Section~\ref{sec:approach-multiphysio}) to test whether the leakage effect is a
+property of SEED-VII or of the evaluation protocol. All 44 participants were
+evaluated at seven block sizes under the same paper-faithful protocol and the same
+hyperparameters; only the input and output dimensions differ. Because the target is
+a binary median split, every figure must be read against the
+\SI{61.56}{\percent} majority-class floor rather than against chance.
+
+\begin{table}[t]
+    \centering
+    \caption{MultiPhysio-HRC leakage curve, 44 participants, four-fold
+    cross-validation. Block size is reported in seconds of contiguous leaked
+    context, since MultiPhysio windows are \SI{5}{\second} against SEED-VII's
+    \SI{4}{\second}. The trial-level row is the honest protocol.}
+    \label{tab:multiphysio-leakage}
+    \begin{tabular}{lS[table-format=3.0]S[table-format=2.2]S[table-format=2.2]S[table-format=1.4]}
+        \toprule
+        Split unit & {Context (s)} & {Accuracy (\%)} & {Std (pp)} & {Macro-F1} \\
+        \midrule
+        1 window (window-level) & 5   & 77.69 & 13.99 & 0.7014 \\
+        2 windows               & 10  & 77.16 & 13.81 & 0.6957 \\
+        4 windows               & 20  & 76.38 & 13.62 & 0.6874 \\
+        8 windows               & 40  & 75.44 & 13.47 & 0.6762 \\
+        16 windows              & 80  & 73.64 & 13.10 & 0.6559 \\
+        32 windows              & 160 & 69.22 & 12.28 & 0.6020 \\
+        \midrule
+        Whole trial (honest)    & {$\approx$239} & 63.88 & 12.71 & 0.5348 \\
+        \midrule
+        \multicolumn{2}{l}{\textit{Majority-class floor}} & 61.56 & {---} & {---} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Three findings follow, and they are not the same finding
+(Table~\ref{tab:multiphysio-leakage}, Figure~\ref{fig:external-validation}).
+
+First, \textit{the inflation reproduces}. A window-level split raises accuracy from
+\SI{63.88}{\percent} to \SI{77.69}{\percent}, a gain of \SI{13.81}{pp} (Wilcoxon
+$W=60$, $p=1.15\times10^{-8}$, $d=1.115$, 95\% CI $[+10.04, +17.57]$\,pp; 38 of 44
+participants higher). The mechanism is not peculiar to SEED-VII, to LDS smoothing,
+to wet 62-channel EEG, or to film-clip elicitation.
+
+Second, \textit{the magnitude and shape differ}. The \SI{13.81}{pp} is roughly a
+third of SEED-VII's \SI{46.60}{pp} (\SI{53.40}{\percent} to \SI{100.00}{\percent}),
+and the curve descends as a smooth monotonic ramp: no adjacent block sizes differ by
+more than \SI{5.34}{pp}, against the \SI{23}{pp} step between $b=44$ and $b=64$
+(Section~\ref{sec:res-cliff}). LDS smoothing therefore does not create leakage but
+strongly amplifies it, and the cliff --- the feature that made \SI{71.28}{\percent}
+reproducible at one fragile operating point --- appears to be a signature of
+temporal smoothing rather than of within-trial windowing in general.
+
+Third, and most consequential, \textit{the honest result is indistinguishable from
+the floor}: \SI{63.88}{\percent} against \SI{61.56}{\percent}, a difference of
+\SI{2.32}{pp} that does not survive testing ($p=0.448$, $d=0.179$, 95\% CI
+$[-1.63, +6.28]$\,pp; 23 of 44 above the floor, 21 below). Under an honest protocol
+these features carry no detectable information about state anxiety, yet the
+identical model under a window-level split returns \SI{77.69}{\percent} --- a figure
+that would read as a solid positive result in isolation. Leakage here does not
+exaggerate a real effect, as on SEED-VII where roughly \SI{53}{\percent} of genuine
+signal exists; it manufactures one from a null. That is a materially stronger
+warning than SEED-VII alone supports.
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=\linewidth]{experiments/multiphysio_validation/figures/external_validation.png}
+    \caption{Leakage curves for SEED-VII and MultiPhysio-HRC on a shared axis of
+    seconds of contiguous leaked context. \textit{Left:} raw accuracy, with the
+    MultiPhysio honest endpoint (diamond) at the mean trial duration.
+    \textit{Right:} headroom above each dataset's floor, which is what makes a
+    seven-class and a binary task comparable; MultiPhysio recovers about
+    \SI{42}{\percent} of its headroom under maximum leakage but only
+    \SI{6}{\percent} honestly.}
+    \label{fig:external-validation}
+\end{figure}
+
+Four limitations bound these findings, and they bound them unequally.
+\textit{Comparability:} the evaluation is unimodal EEG against SEED-VII's multimodal
+EEG and eye, with a binary median split rather than an elicited categorical emotion,
+so only the protocol-induced \textit{differences} are comparable, not the levels.
+\textit{The inflation figure:} being an inflation from the floor rather than from
+genuine signal, whether the same magnitude holds on an unsmoothed dataset with real
+signal remains open; the sweep also used a single seed ($42$) where
+Section~\ref{sec:res-phase2} averaged three, so with a per-participant standard
+deviation of \SIrange{12}{14}{pp} the point estimates carry more run-to-run
+uncertainty than the paired confidence interval conveys, and the floor test compares
+each participant against the cohort-mean floor rather than their own.
+\textit{The absence of a cliff} is the claim most exposed by the design: only two
+sweep points fall in the region where SEED-VII's cliff occurs (\SI{160}{\second} and
+the \SI{239}{\second} trial mean), so a sharper transition at finer resolution cannot
+be excluded, and the smoothing explanation should be read as consistent with the
+evidence rather than established by it --- which is why
+Section~\ref{sec:conc-future} proposes a SEED-family audit to test it directly.
+\textit{The cohort:} 44 of 52 participants and 732 of 824 labelled trials
+(\SI{88.8}{\percent}) were retained, the remainder lost to task-naming
+inconsistencies between the two published tables; more importantly the exclusion
+rule --- four trials per class after the median split --- is not independent of the
+label, so the retained cohort is mildly enriched for balanced STAI responders and
+the excluded eight are not a random sample.
+
 \section{Synthesis: A Single Evidentiary Chain}
 \label{sec:res-synthesis}
 
@@ -507,13 +609,20 @@ comparisons were averaged over three fixed seeds, which controls run-to-run nois
 is a modest seed count; a larger seed budget would tighten the confidence intervals
 on the null claims, though the convergence of three independent methods
 (Section~\ref{sec:res-phase2}) makes the overall null robust to this limitation. Most
-importantly for external validity, every result in this chapter comes from a single
-dataset, SEED-VII, and a single feature representation, LDS-smoothed differential
-entropy. The leakage mechanism is specific to temporally smoothed features split at
-the wrong granularity, so the \textit{mechanism} should generalise to any similarly
-smoothed physiological benchmark, but the specific crossing point ($b\approx44$) and
-the specific honest ceiling (\SIrange{53}{58}{\percent}) should not be assumed to
+importantly for external validity, the reproducibility argument itself rests on a
+single dataset, SEED-VII, and a single feature representation, LDS-smoothed
+differential entropy. Section~\ref{sec:res-external} addresses this directly: the
+inflation generalises to MultiPhysio-HRC, an independent dataset sharing neither
+laboratory, hardware, elicitation paradigm nor temporal smoothing
+(\SI{13.81}{pp}, $p=1.15\times10^{-8}$). What does \textit{not} transfer is the
+cliff. MultiPhysio yields a smooth monotonic ramp, which suggests the sharp
+transition at $b\approx44$ is a signature of LDS smoothing rather than of
+within-trial windowing in general. The specific crossing point and the specific
+honest ceiling (\SIrange{53}{58}{\percent}) should therefore still not be assumed to
 transfer to other datasets, modalities or feature pipelines without independent
-verification. These threats narrow the scope of the numerical claims but do not
-weaken the central qualitative finding, which rests on the cliff and the convergent
-nulls rather than on any single figure.
+verification, and the external validation carries its own limitations
+(unimodal EEG, and an honest result that sits at its majority-class floor, so the
+inflation there is measured from a null rather than from genuine signal). These
+threats narrow the scope of the numerical claims but do not weaken the central
+qualitative finding, which rests on the leakage--accuracy relationship and the
+convergent nulls rather than on any single figure.

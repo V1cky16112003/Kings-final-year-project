@@ -82,20 +82,23 @@ Several directions would extend the work. The most immediate is an honest
 cross-subject evaluation using leave-one-subject-out cross-validation, which measures
 the harder and more deployment-relevant generalisation setting that the
 subject-dependent protocol does not capture. A second direction is to extend the
-leakage audit to other members of the SEED family and to further differential-entropy
-datasets, testing whether the cliff and the inflation it produces recur across
-benchmarks; a positive finding would turn the present case study into a general
-result. A third is to revisit raw-signal foundation models once raw EEG becomes
+leakage audit to other members of the SEED family, which share SEED-VII's
+LDS-smoothed differential-entropy representation and would therefore test directly
+whether the \textit{cliff} --- as opposed to the inflation, which
+Section~\ref{sec:res-external} has already shown to generalise --- is a reliable
+signature of temporal smoothing. A third is to revisit raw-signal foundation models once raw EEG becomes
 available rather than only the pre-computed differential-entropy features, the
 direction scoped out of this project for want of raw data, to see whether
 representations learned from the raw signal recover any of the honest headroom. A
 fourth is richer eye--EEG fusion, which deserves attention because the eye features
 are not subjected to the same temporal smoothing and may therefore be less exposed to
 within-clip leakage, making them a promising and comparatively under-exploited
-modality. Finally, validating the honest protocol and the leakage audit on a
-genuinely independent second dataset, such as Multiphysio HRC or PhyMER, would
-provide external replication and test how far the mechanism identified here
-generalises beyond SEED-VII.
+modality. Finally, the external validation of Section~\ref{sec:res-external} should
+be extended to an unsmoothed dataset on which the honest protocol yields genuine
+signal. On MultiPhysio-HRC the honest result sat at the majority-class floor, so the
+\SI{13.81}{pp} inflation measured there is an inflation from a null; establishing
+that the same effect holds when there is a real baseline to inflate would complete
+the argument.
 
 Two further directions would broaden the impact of the methodological contribution
 itself. The first is to package the leakage audit, the partial-leakage block-size
