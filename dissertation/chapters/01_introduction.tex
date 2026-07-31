@@ -31,14 +31,9 @@ depressive or anxious episodes without relying on a patient's willingness or abi
 to self-report. Affect-aware interfaces could adapt to a user's frustration or
 engagement, and in safety-critical settings such as driving or industrial operation,
 detecting drowsiness, stress or cognitive overload in an operator could prevent
-accidents. Each of these uses depends on a trustworthy emotion signal, and this is
-where physiological modalities hold an advantage. A person can compose a neutral
-expression, or answer a questionnaire in the way they believe is expected, but the
-cortical dynamics captured by EEG and the pupillary and oculomotor responses captured
-by eye-tracking are far less amenable to conscious control. Physiological signals
-therefore promise a more honest window onto affect, but only if the accuracy figures
-reported for such systems are themselves honest. That proviso is the starting point
-for this work.
+accidents. Each of these uses depends on a trustworthy emotion signal --- but only
+if the accuracy figures reported for such systems are themselves honest. That proviso
+is the starting point for this work.
 
 \section{The Problem: Reproducibility and Data Leakage}
 \label{sec:intro-problem}
@@ -54,24 +49,14 @@ signals are temporally correlated and heavily preprocessed, so that an apparentl
 innocuous choice of cross-validation split can place near-duplicate samples on both
 sides of the train/test boundary \cite{kapoor2023leakage}.
 
-Leakage is particularly hard to spot in physiological time-series, for two reasons
-that compound each other. First, the raw signals are strongly autocorrelated.
-Adjacent moments of an EEG recording are not independent draws but successive samples
-of a slowly evolving state, so any two nearby windows already resemble each other
-before any processing is applied. Second, the standard feature pipeline amplifies
-that resemblance through temporal smoothing, which borrows information across
-neighbouring windows to suppress noise and, in doing so, makes windows from the same
-recording segment nearly identical. A split that respects the smoothing, keeping all
-windows from one segment together, is sound. A split that ignores it scatters
+Leakage is particularly hard to spot in physiological time-series: raw EEG signals
+are autocorrelated, and the standard temporal-smoothing pipeline makes windows from
+the same recording segment near-identical. A split that ignores this scatters
 near-duplicates across the train/test boundary, and the model earns an accuracy that
 looks like generalisation but is really memorisation. Because published work usually
-describes the pipeline and the split only briefly, this failure mode is easy to
-introduce by accident and hard for a reader to catch. In that situation, a single
-well-documented counter-example, one published number shown step by step to be a
-leakage artefact alongside the honest number that replaces it, can be more useful
-than another incremental model, because it turns an abstract methodological warning
-into a concrete result that others can check against their own benchmarks
-\cite{kapoor2023leakage}.
+describes the split only briefly, this failure mode is easy to introduce by accident;
+a single well-documented counter-example can therefore be more useful than another
+incremental model \cite{kapoor2023leakage}.
 
 This dissertation examines one such case. On SEED-VII, the MAET model reports a
 subject-dependent multimodal accuracy of \SI{71.28}{\percent} \cite{jiang2025seed7}.
@@ -103,8 +88,7 @@ adjacent within-clip windows near-duplicate vectors, so splitting at the window 
 leaks the test labels through sample correlation. Two predictions follow. Under an
 honest protocol, neither a more faithful architecture nor a higher-capacity model
 should close the gap; and a controlled, measurable amount of within-clip leakage
-should reproduce the reported number. The chapters that follow test each prediction
-directly.
+should reproduce the reported number.
 
 \section{Contributions}
 \label{sec:intro-contributions}
@@ -118,22 +102,16 @@ The dissertation makes five contributions.
     turn, and finds that the reported figure is reproduced almost exactly, to within
     0.17 percentage points, only when a controlled degree of within-clip window
     leakage is introduced at a block size of about 44 windows, on the edge of a sharp
-    accuracy cliff. This replaces speculation about an irreproducible number with a
-    step-by-step, checkable account of its cause, and it gives the community a
-    corrected expectation for a benchmark that would otherwise keep being cited as a
-    target.
+    accuracy cliff.
 
     \item \textbf{An honest, leak-free baseline.} A corrected clip-level protocol
     establishes the true performance ceiling: a headline paper-faithful baseline of
     \SI{53.40}{\percent} $\pm$ \SI{9.77}{\percent}, and a fully train/test-isolated
     robustness footnote of \SI{48.20}{\percent} $\pm$ \SI{0.90}{\percent}. A per-class
     error analysis (macro-F1 0.5325) locates the model's strengths and weaknesses
-    across the seven emotion classes. Without a trustworthy baseline there is no way
-    to measure genuine progress; future methods can now be judged against a number
-    that reflects generalisation rather than memorisation.
+    across the seven emotion classes.
 
-    \item \textbf{A leakage-robustness study.} The study asks whether modern methods
-    recover the roughly 18 percentage points lost to the honest protocol. Three
+    \item \textbf{A leakage-robustness study.} Three
     mechanistically independent approaches, self-supervised masked-feature
     pretraining, a graph-convolutional model (DAMS-GCT), and an intensity-aware MAET
     variant, all remain null and converge in the same \SIrange{42}{48}{\percent}
@@ -161,27 +139,7 @@ The dissertation makes five contributions.
     is the same standard the reproducibility argument of this thesis holds others to.
 \end{enumerate}
 
-Together, these contributions turn what began as a replication exercise into a
-critical study whose central results are a carefully established null, a quantified
-leakage--accuracy relationship, and a cross-dataset demonstration that evaluation
-leakage is not specific to one benchmark.
-
 \section{Report Structure}
 \label{sec:intro-structure}
 
-The remainder of the report is organised as follows.
-Chapter~\ref{ch:background} provides the technical background on emotion
-representation, EEG and differential-entropy features, temporal smoothing, the
-transformer mechanisms used by the model, and the concept of data leakage.
-Chapter~\ref{ch:related} positions the work within the literature on the SEED family,
-multimodal fusion, graph and self-supervised methods, and reproducibility.
-Chapter~\ref{ch:approach} sets out the methodology: the faithful replication, the
-corrected evaluation protocol, the five-phase investigation and the
-leakage-robustness study. Chapter~\ref{ch:results} reports all quantitative outcomes: the honest
-baselines, the five-phase leakage diagnosis culminating in the accuracy cliff, a
-leakage-robustness study across three model families, a feature-importance
-ablation, external validation on the MultiPhysio-HRC dataset, and a cross-dataset
-synthesis with threats to validity.
-Chapter~\ref{ch:lsep} discusses the legal, social, ethical and professional issues
-raised by the work, and Chapter~\ref{ch:conclusion} concludes with the lessons learned
-and directions for future work.
+Chapter~\ref{ch:background} covers the technical background; Chapter~\ref{ch:related} positions the work in the literature; Chapter~\ref{ch:approach} sets out the methodology including the faithful replication, corrected protocol, and leakage-robustness study; Chapter~\ref{ch:results} reports all quantitative outcomes; Chapter~\ref{ch:lsep} addresses legal, social, ethical and professional issues; and Chapter~\ref{ch:conclusion} concludes.

@@ -50,10 +50,6 @@ per-subject validation sets, which make early stopping halt training too soon
 relative to the fixed-epoch schedule. Both numbers sit far below
 \SI{71.28}{\percent}, and both are consistent with the leakage curve of
 Section~\ref{sec:res-cliff}, which is measured against the paper-faithful baseline.
-It is worth noting that the headline \SI{53.40}{\percent} figure is a single-seed
-result, whereas the robustness-check \SI{48.20}{\percent} is averaged over three
-fixed seeds; the five-percentage-point gap between the two therefore includes both a
-methodological difference and a modest seed-variance component.
 
 A third check audited the fold-assignment mechanism itself: a direct comparison of
 the canonical \texttt{clip\_to\_fold()} function against stratified $k$-fold
@@ -114,12 +110,11 @@ no reliable net gain at full-cohort scale.
 
 Phase~4 gave the decisive diagnostic. Splitting the folds at
 \textit{individual-window} granularity, ignoring clip identity, produced
-\SI{100.00}{\percent} accuracy on every subject and every fold: not an
+\SI{100.00}{\percent} accuracy on every subject and every fold of the
+three-subject screen this phase was run on: not an
 improvement but perfect memorisation. This confirms that LDS-smoothed DE windows
 within a clip are near-duplicate vectors, so window-level splitting puts near-identical
-copies of test windows into the training set. Phase~4 shows that leakage can fully
-explain, and indeed overshoot, the reproducibility gap; Phase~5 then quantifies how
-much leakage reproduces the exact target.
+copies of test windows into the training set.
 
 \section{The Central Result: The Leakage Cliff}
 \label{sec:res-cliff}
@@ -160,8 +155,7 @@ percentage points.
     \includegraphics[width=0.85\textwidth]{leakage_curve.png}
     \caption{The leakage curve: full-20-subject accuracy versus block size, with the
     paper's \SI{71.28}{\percent} line and the honest \SI{53.40}{\percent} line
-    drawn across it. The near-vertical drop between $b=44$ and $b=64$ is the cliff.
-    Source: \texttt{experiments/maet\_repro\_ablation/figures/leakage\_curve.png}.}
+    drawn across it. The near-vertical drop between $b=44$ and $b=64$ is the cliff.}
     \label{fig:leakage}
 \end{figure}
 
@@ -266,7 +260,20 @@ inflation is $+23.19$\,pp for MAET, $+22.82$\,pp for DAMS-GCT, and
 within \SI{2.5}{pp} of one another despite the models being architecturally
 unrelated. This convergence is a further diagnostic: the inflated accuracy is a
 property of the data-partitioning scheme, not of any particular architectural
-choice.
+choice. Figure~\ref{fig:inflation} puts all six pairs side by side; the right-hand
+panel is the diagnostic, since it is the narrowness of the inflation band, not its
+size, that identifies the split as the cause.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{inflation_matrix.png}
+    \caption{Leakage inflation across six models, all evaluated inside the same
+    block-size sweep harness so that the honest and leaky arms are paired per subject.
+    \textit{Left:} accuracy under the honest ($b=64$) and leaky ($b=44$) protocols,
+    against the paper's reported \SI{71.28}{\percent}. \textit{Right:} the inflation
+    itself, spanning only \SI{2.53}{pp} across six architecturally unrelated models.}
+    \label{fig:inflation}
+\end{figure}
 
 \section{Per-Class Error Analysis}
 \label{sec:res-perclass}
@@ -304,8 +311,7 @@ Figure~\ref{fig:confusion}.
     % [FIGURE] confusion matrix for the headline honest baseline.
     \includegraphics[width=0.7\textwidth]{confusion_matrix.png}
     \caption{Confusion matrix for the headline honest baseline, aggregated over all
-    20 subjects. Source:
-    \texttt{experiments/maet\_repro\_ablation/figures/confusion\_matrix.png}.}
+    20 subjects.}
     \label{fig:confusion}
 \end{figure}
 
@@ -375,19 +381,11 @@ fully evaluated over all 20 subjects, so a formal null claim cannot be made; the
 role is to confirm that exploratory variants are screened efficiently rather than
 evaluated at prohibitive cost.
 
-A separate DAMS-GCT run under the leaky protocol (block size~44) produced
-\SI{66.85}{\percent} $\pm$ \SI{4.13}{\percent} across all 20 subjects. The
-protocol-induced inflation is $+22.82$\,pp for DAMS-GCT, versus $+23.19$\,pp for
-MAET (Section~\ref{sec:res-stats}). The near-identical inflation across two
-architecturally unrelated models confirms that the leakage is a property of the
-data-partitioning scheme rather than of any architectural choice.
-
 Taken together, these results support one overall finding: once within-clip leakage
 is purged, architectural complexity does not recover the lost accuracy. Isolated
 clip-level extraction bounds subject-dependent accuracy to roughly
 \SIrange{45}{55}{\percent} on these DE features, whatever the sophistication of the
-model. The nulls are therefore not implementation failures but evidence that the
-honest ceiling is a property of the data and protocol, not of the architecture.
+model.
 
 The strength of this conclusion rests on \textit{convergence}. Three methods that
 are independent in both mechanism and motivation were tested: self-supervised
@@ -409,7 +407,19 @@ or negative run, and they turn the Phase-2 outcome from ``three methods that did
 work'' into ``triangulated confirmation that the leaked accuracy cannot be recovered
 by modelling choices alone''. This is a positive scientific finding, and it serves
 the thesis that the reported \SI{71.28}{\percent} reflects evaluation leakage rather
-than attainable performance.
+than attainable performance. Figure~\ref{fig:phase2-summary} collects every method on
+one axis, grouped by the honest arm each was measured on, and the shape of it is the
+argument: twelve measurements spanning four evaluation arms and three unrelated
+mechanisms, the best of them still \SI{17.88}{pp} short of the reported figure.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{phase2_summary.png}
+    \caption{Every Phase-2 measurement under an honest protocol, grouped by evaluation
+    arm. Arms differ in standardisation convention and cohort size and are not directly
+    interchangeable; only figures within a group are comparable.}
+    \label{fig:phase2-summary}
+\end{figure}
 
 \section{Feature Importance: Modality and Frequency-Band Ablation}
 \label{sec:res-feature-importance}
@@ -427,11 +437,8 @@ one at a time (Table~\ref{tab:feature-importance}).
 \begin{table}[t]
     \centering
     \caption{Feature-ablation accuracy on five subjects under the honest protocol
-    (block size~64, paper-faithful, seed~42). ``Drop'' is the reduction relative
-    to the full-multimodal baseline of \SI{50.95}{\percent}. Negative drop
-    indicates a slight improvement within noise. Per-subject standard deviation
-    is $\approx$11--15\,pp, so band-level effects below $\approx$3\,pp are not
-    distinguishable from noise at $n=5$.}
+    (block size~64, paper-faithful, seed~42). ``Drop'' is the accuracy reduction
+    relative to the full-multimodal baseline of \SI{50.95}{\percent}.}
     \label{tab:feature-importance}
     \begin{tabular}{lS[table-format=2.2]S[table-format=+1.2]S[table-format=2.2]}
         \toprule

@@ -19,15 +19,12 @@ quantitative: the reported number is reproduced almost exactly, to within
 size of about 44 windows, a point on the edge of a near-vertical cliff where a small
 change in the split moves accuracy by more than twenty percentage points. The honest
 ceiling on these LDS-smoothed differential-entropy features is about
-\SIrange{53}{58}{\percent}, and a per-class analysis confirmed that this ceiling
-reflects the genuine discriminability of the features rather than a broken or
-degraded model.
+\SIrange{53}{58}{\percent}, confirmed by per-class analysis.
 
 The sharpness of the leakage cliff carries a message of its own. Accuracy falls by
 roughly twenty-three percentage points over a change of only a handful of windows in
 the split, which means the reported figure does not rest on a broad, stable plateau
-of defensible protocol choices but balances on a knife-edge. A genuinely robust
-result would be recoverable across a range of reasonable evaluation designs. A figure
+of defensible protocol choices but balances on a knife-edge. A figure
 that appears only at one narrow, undocumented degree of within-clip leakage, and that
 collapses under any stricter or looser grouping, behaves as an artefact does, not as
 a property of the model. The steepness is therefore not an incidental detail but part
@@ -40,10 +37,9 @@ The leakage-robustness study then showed that this ceiling cannot be raised by b
 modelling. Three mechanistically independent methods, self-supervised masked-feature
 pretraining, a graph-convolutional model, and an intensity-aware variant, all
 remained null under the honest protocol, converging in the same narrow region well
-below the baseline. The central claim of this work is therefore a negative one, and
-it is offered as the contribution rather than as a disappointment: a carefully
+below the baseline. The central claim of this work is therefore a negative one: a carefully
 established null, triangulated from independent directions and paired with a
-quantified leakage--accuracy curve, is stronger and more useful evidence than an
+quantified leakage--accuracy curve, is stronger evidence than an
 unreplicated positive result. The reported \SI{71.28}{\percent} reflects evaluation
 leakage rather than attainable performance, and the honest number is the one the
 field should carry forward.
@@ -83,13 +79,11 @@ cross-subject evaluation using leave-one-subject-out cross-validation, which mea
 the harder and more deployment-relevant generalisation setting that the
 subject-dependent protocol does not capture. A second direction is to extend the
 leakage audit to other members of the SEED family, which share SEED-VII's
-LDS-smoothed differential-entropy representation and would therefore test directly
-whether the \textit{cliff} --- as opposed to the inflation, which
-Section~\ref{sec:res-external} has already shown to generalise --- is a reliable
-signature of temporal smoothing. A third is to revisit raw-signal foundation models once raw EEG becomes
-available rather than only the pre-computed differential-entropy features, the
-direction scoped out of this project for want of raw data, to see whether
-representations learned from the raw signal recover any of the honest headroom. A
+LDS-smoothed DE representation, to test whether the cliff shape is a reliable
+signature of temporal smoothing beyond the inflation effect already shown to
+generalise (Section~\ref{sec:res-external}). A third is to revisit raw-signal foundation models once raw EEG becomes
+available, to see whether representations learned from the raw signal recover
+any of the honest headroom. A
 fourth is richer eye--EEG fusion, which deserves attention because the eye features
 are not subjected to the same temporal smoothing and may therefore be less exposed to
 within-clip leakage, making them a promising and comparatively under-exploited

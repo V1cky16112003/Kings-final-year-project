@@ -29,6 +29,53 @@ as regions within the dimensional space, and arousal in particular is a useful l
 for interpreting which categories are easier or harder to distinguish from
 physiological signals.
 
+Figure~\ref{fig:circumplex} places the seven SEED-VII categories on that plane. The
+arrangement is a reading aid rather than a measurement, but it earns its place twice
+over: it explains a design choice in the dataset, since the authors deliberately
+selected stimuli for \textit{neutral} surprise so that the class would not be confused
+with happiness, sadness or fear \cite{jiang2025seed7}, and the arousal axis later turns
+out to predict which classes the model recognises well
+(Section~\ref{sec:res-perclass}).
+
+\begin{figure}[t]
+    \centering
+    \begin{tikzpicture}[scale=2.5,
+        emo/.style={circle, fill=blue!55, inner sep=1.5pt},
+        ax/.style={->, >=Latex, black!70, line width=0.5pt},
+        el/.style={font=\scriptsize, black!60}
+    ]
+    \draw[black!25, line width=0.4pt] (0,0) circle (1.05);
+    \draw[ax] (-1.3,0) -- (1.3,0);
+    \draw[ax] (0,-1.3) -- (0,1.3);
+    \node[el, anchor=west]  at ( 1.34, 0.00) {valence};
+    \node[el, anchor=south] at ( 0.00, 1.34) {arousal};
+    \node[el, anchor=west] at (-1.30, 0.13) {unpleasant};
+    \node[el, anchor=east] at ( 1.30, 0.13) {pleasant};
+    \node[el, anchor=west] at ( 0.10, 1.16) {excited};
+    \node[el, anchor=west] at ( 0.10,-1.16) {calm};
+
+    \node[emo] (fear)  at (-0.58, 0.74) {};
+    \node[emo] (ang)   at (-0.74, 0.52) {};
+    \node[emo] (sur)   at ( 0.00, 0.82) {};
+    \node[emo] (hap)   at ( 0.74, 0.44) {};
+    \node[emo] (dis)   at (-0.68,-0.14) {};
+    \node[emo] (sad)   at (-0.56,-0.58) {};
+    \node[emo] (neu)   at ( 0.00, 0.00) {};
+
+    \node[font=\scriptsize, anchor=east]  at (-0.63, 0.78) {fear};
+    \node[font=\scriptsize, anchor=east]  at (-0.79, 0.50) {anger};
+    \node[font=\scriptsize, anchor=south] at ( 0.00, 0.88) {surprise};
+    \node[font=\scriptsize, anchor=west]  at ( 0.79, 0.44) {happy};
+    \node[font=\scriptsize, anchor=east]  at (-0.73,-0.14) {disgust};
+    \node[font=\scriptsize, anchor=east]  at (-0.61,-0.60) {sad};
+    \node[font=\scriptsize, anchor=north west] at ( 0.05,-0.03) {neutral};
+    \end{tikzpicture}
+    \caption{The seven SEED-VII categories on the valence--arousal circumplex
+    \cite{russell1980}. Positions are indicative, not data-derived; surprise is placed
+    at neutral valence following the stimulus selection in \cite{jiang2025seed7}.}
+    \label{fig:circumplex}
+\end{figure}
+
 SEED-VII \cite{jiang2025seed7} adopts the discrete formulation with seven classes:
 the six basic emotions plus a neutral reference state, indexed happy, sad, fear,
 disgust, surprise, anger and neutral. A discrete, seven-class target frames the
@@ -48,6 +95,31 @@ canonical frequency bands, delta, theta, alpha, beta and gamma, because distinct
 bands are associated with distinct cognitive and affective processes, and band power
 is a more stable and discriminative descriptor than the raw waveform
 \cite{zheng2015investigating,alarcao2017emotions,craik2019deep}.
+Table~\ref{tab:bg-bands} gives the band limits used by SEED-VII together with how
+well each band performs on its own: discriminability rises with frequency, and gamma
+is the strongest band in isolation.
+
+\begin{table}[t]
+    \centering
+    \caption{The five differential-entropy frequency bands and the seven-class accuracy
+    each achieves alone (strongest per-band classifier from Table~III of
+    \cite{jiang2025seed7}); MAET uses all five bands simultaneously
+    (\SI{58.11}{\percent}).}
+    \label{tab:bg-bands}
+    \begin{tabular}{llS[table-format=2.2]}
+        \toprule
+        Band & Range (Hz) & {Accuracy (\%)} \\
+        \midrule
+        Delta ($\delta$) & 1--4   & 49.97 \\
+        Theta ($\theta$) & 4--8   & 50.46 \\
+        Alpha ($\alpha$) & 8--14  & 53.26 \\
+        Beta  ($\beta$)  & 14--31 & 58.36 \\
+        Gamma ($\gamma$) & 31--49 & 59.50 \\
+        \midrule
+        All five bands   & 1--49  & 58.04 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
 
 The specific feature used here is \textit{differential entropy} (DE)
 \cite{duan2013differential}. For a band-limited signal segment that is
@@ -88,6 +160,28 @@ but it becomes a severe source of train/test leakage as soon as windows from one
 are allowed to fall on both sides of a cross-validation split. Temporal smoothing and
 within-clip redundancy are, in effect, the same property seen from two directions.
 
+The redundancy can be measured directly, and Figure~\ref{fig:window-similarity} does
+so. Two adjacent EEG windows from the same clip have a cosine similarity of
+\num{0.99997}, so for any practical purpose they are the same vector, and windows a
+full clip length apart still sit at \num{0.947}. The eye features are the control the
+dataset happens to provide: recorded from the same clips but not LDS-smoothed, they
+begin at \num{0.713} and settle near \num{0.62}. Windows drawn from different clips of
+the same subject are uncorrelated in both modalities. The redundancy is therefore a
+property of the smoothing rather than of windowing in general, which is the reading
+Section~\ref{sec:res-external} returns to when the same sweep is run on a dataset
+without it.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{window_similarity.png}
+    \caption{Within-clip cosine similarity across all 20 subjects. \textit{(A)} Mean
+    similarity against within-clip window separation for LDS-smoothed EEG and
+    (unsmoothed) eye features; dotted lines are the between-clip floors.
+    \textit{(B)} Full pairwise matrix for a representative 44-window clip: the least
+    similar pair is still \num{0.977}.}
+    \label{fig:window-similarity}
+\end{figure}
+
 \section{Eye-Tracking Features}
 \label{sec:bg-eye}
 
@@ -99,10 +193,10 @@ different physiological mechanisms from the cortical activity measured by EEG.
 Because the two modalities are only partially correlated, they complement each
 other: eye-movement statistics can disambiguate emotional states that look similar in
 band-power space, and fusing EEG with eye signals has been shown to outperform either
-modality alone \cite{zheng2019emotiometer}. One asymmetry is worth noting here and
-is revisited as future work: the eye features are not subjected to the same LDS
-smoothing as the DE features, so they should be less prone to the within-clip
-redundancy discussed above.
+modality alone \cite{zheng2019emotiometer}. One asymmetry matters here: the eye
+features are not subjected to the same LDS smoothing as the DE features, and
+Figure~\ref{fig:window-similarity} shows that they carry far less within-clip
+redundancy as a result, which is what makes them a usable control on the smoothing.
 
 \section{Transformers and Attention}
 \label{sec:bg-transformer}
@@ -161,7 +255,61 @@ features is therefore unusually exposed to sample-correlation leakage, and guard
 against it means splitting at the level of the independent unit, the video clip,
 rather than the correlated window. This principle governs the methodology of
 Chapter~\ref{ch:approach} and is the mechanism behind the results of
-Chapter~\ref{ch:results}.
+Chapter~\ref{ch:results}. Figure~\ref{fig:split-granularity} contrasts the two
+granularities on the same three clips.
+
+\begin{figure}[t]
+    \centering
+    \begin{tikzpicture}[
+        wbox/.style={draw=black!60, line width=0.3pt, minimum width=5.6mm,
+                     minimum height=4.6mm, inner sep=0pt},
+        trainw/.style={wbox, fill=blue!15},
+        testw/.style={wbox, fill=red!25},
+        clab/.style={font=\scriptsize, anchor=east},
+        ptitle/.style={font=\small\bfseries},
+        note/.style={font=\scriptsize, align=center, anchor=north}
+    ]
+    % ---------------- (a) clip-level split: leak-free ----------------
+    \begin{scope}
+        \node[ptitle] at (2.1,1.88) {(a) Split by clip};
+        \node[clab] at (-0.2, 0.75) {Clip 1};
+        \node[clab] at (-0.2, 0.00) {Clip 2};
+        \node[clab] at (-0.2,-0.75) {Clip 3};
+        \foreach \y in {0.75, 0.0} {
+            \foreach \i in {0,...,7} { \node[trainw] at (\i*0.6,\y) {}; }
+        }
+        \foreach \i in {0,...,7} { \node[testw] at (\i*0.6,-0.75) {}; }
+        \node[note] at (2.1,-1.2)
+            {A held-out window's temporal\\neighbours are held out with it.};
+    \end{scope}
+    % ---------------- (b) window-level split: leaky ----------------
+    \begin{scope}[xshift=7.6cm]
+        \node[ptitle] at (2.1,1.88) {(b) Split by window};
+        \node[clab] at (-0.2, 0.75) {Clip 1};
+        \node[clab] at (-0.2, 0.00) {Clip 2};
+        \node[clab] at (-0.2,-0.75) {Clip 3};
+        \foreach \y in {0.75, 0.0, -0.75} {
+            \foreach \i in {0,2,4,6} { \node[trainw] at (\i*0.6,\y) {}; }
+            \foreach \i in {1,3,5,7} { \node[testw]  at (\i*0.6,\y) {}; }
+        }
+        \draw[{Latex[length=1.4mm]}-{Latex[length=1.4mm]}, line width=0.5pt, black!70]
+            (2.4,1.06) -- (3.0,1.06);
+        \node[font=\scriptsize, anchor=south, black!70] at (2.7,1.1) {near-duplicates};
+        \node[note] at (2.1,-1.2)
+            {Every held-out window has a\\near-duplicate left in training.};
+    \end{scope}
+    % ---------------- shared legend ----------------
+    \node[trainw] at (3.2,-2.25) {};
+    \node[font=\scriptsize, anchor=west] at (3.55,-2.25) {Training};
+    \node[testw] at (5.9,-2.25) {};
+    \node[font=\scriptsize, anchor=west] at (6.25,-2.25) {Held-out test};
+    \end{tikzpicture}
+    \caption{Why the splitting unit determines whether evaluation is honest. Each square
+    is one four-second DE window. Splitting by clip (a) keeps all of a clip's windows
+    on one side of the boundary; splitting by window (b) places a near-duplicate of
+    every test window in training.}
+    \label{fig:split-granularity}
+\end{figure}
 
 \section{Evaluation Metrics}
 \label{sec:bg-metrics}

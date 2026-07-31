@@ -145,8 +145,7 @@ probabilities.
     \caption{MAET forward pipeline. EEG (310-dim) and eye (33-dim) features are
     each embedded into five view tokens plus a \textbf{CLS} token, processed by
     two Adaptive Transformer blocks and one Mixture Transformer block, fused via
-    attention over the two \textbf{CLS} tokens, and classified into seven emotions.
-    Replicated line-for-line from the official implementation
+    attention over the two \textbf{CLS} tokens, and classified into seven emotions
     \cite{jiang2025seed7}.}
     \label{fig:maet-arch}
 \end{figure}
@@ -165,7 +164,42 @@ the four sessions. A window belonging to clip index $v \in \{1, \dots, 80\}$
     \label{eq:clip-to-fold}
 \end{equation}
 This yields four folds of 20 clips each (five clips per session per fold), verified
-against the published fold sizes and label distribution. Within each of the four
+against the published fold sizes and label distribution, and laid out in
+Figure~\ref{fig:clip-to-fold}.
+
+\begin{figure}[t]
+    \centering
+    \definecolor{foldA}{HTML}{2C5F9E}
+    \definecolor{foldB}{HTML}{2E8B87}
+    \definecolor{foldC}{HTML}{D08C2E}
+    \definecolor{foldD}{HTML}{7A4F9E}
+    \begin{tikzpicture}[
+        cell/.style={draw=white, line width=0.7pt, minimum width=4.4mm,
+                     minimum height=4.4mm, inner sep=0pt},
+        rl/.style={font=\scriptsize, anchor=east},
+        cl/.style={font=\scriptsize, anchor=west}
+    ]
+    \foreach \s/\lo/\hi in {1/1/20, 2/21/40, 3/41/60, 4/61/80} {
+        \node[rl] at (-0.18, {-(\s-1)*0.48}) {Session \s};
+        \node[cl] at ({19*0.48+0.32}, {-(\s-1)*0.48}) {clips \lo--\hi};
+        \foreach \t in {1,...,5}   { \node[cell, fill=foldA] at ({(\t-1)*0.48}, {-(\s-1)*0.48}) {}; }
+        \foreach \t in {6,...,10}  { \node[cell, fill=foldB] at ({(\t-1)*0.48}, {-(\s-1)*0.48}) {}; }
+        \foreach \t in {11,...,15} { \node[cell, fill=foldC] at ({(\t-1)*0.48}, {-(\s-1)*0.48}) {}; }
+        \foreach \t in {16,...,20} { \node[cell, fill=foldD] at ({(\t-1)*0.48}, {-(\s-1)*0.48}) {}; }
+    }
+    \node[font=\scriptsize, anchor=south] at ( 2*0.48, 0.32) {Fold 0};
+    \node[font=\scriptsize, anchor=south] at ( 7*0.48, 0.32) {Fold 1};
+    \node[font=\scriptsize, anchor=south] at (12*0.48, 0.32) {Fold 2};
+    \node[font=\scriptsize, anchor=south] at (17*0.48, 0.32) {Fold 3};
+    \node[font=\scriptsize, anchor=north] at ({9.5*0.48}, {-3*0.48-0.34})
+        {trial position within session $\rightarrow$};
+    \end{tikzpicture}
+    \caption{Fold assignment under Equation~\ref{eq:clip-to-fold}. Each square is one
+    of the 80 video clips; rows are the four recording sessions, merged before
+    splitting. Colour indicates fold; every fold receives five clips from each
+    session.}
+    \label{fig:clip-to-fold}
+\end{figure} Within each of the four
 training/test splits (three training folds against one held-out test fold), a
 further clip-granularity, emotion-stratified validation split (fraction 0.2) is
 optionally carved from the training folds for early stopping. Feature
@@ -188,7 +222,60 @@ The investigation proceeded in five phases, each holding the model fixed and
 varying only one methodological factor, so that the cause of the reproducibility
 gap could be attributed unambiguously. All phases used the best-performing fixed
 configuration identified in Phase~3 (the paper-equation model variant under the
-paper-faithful protocol).
+paper-faithful protocol). Figure~\ref{fig:five-phases} gives the sequence with the
+verdict each phase returned; the phases are described individually below.
+
+\begin{figure}[t]
+    \centering
+    \begin{tikzpicture}[
+        node distance=3.4mm and 5mm,
+        ph/.style={draw=black!55, rounded corners=1.5pt, fill=blue!6,
+                   text width=7.4cm, align=left, font=\scriptsize, inner sep=3.5pt},
+        vd/.style={font=\scriptsize, text width=6.2cm, align=left},
+        ar/.style={-{Latex[length=1.6mm]}, black!55, line width=0.5pt},
+        outcome/.style={draw=black!55, rounded corners=1.5pt, fill=red!7,
+                    text width=13.9cm, align=left, font=\scriptsize, inner sep=3.5pt}
+    ]
+    \node[ph] (p1) {\textbf{Phase 1.} Cross two model variants with two protocols,
+        $2\times2$, over all 20 subjects.};
+    \node[vd, right=of p1] (v1) {Architecture is worth $\approx$\SI{0.5}{pp},
+        protocol $\approx$\SI{7}{pp}. Neither closes the gap.};
+
+    \node[ph, below=of p1] (p2) {\textbf{Phase 2.} Audit the feature pipeline: DE
+        loading, window counts, fold sizes, clip-label balance.};
+    \node[vd, right=of p2] (v2) {Pipeline is faithful to the published description.
+        Not the cause.};
+
+    \node[ph, below=of p2] (p3) {\textbf{Phase 3.} Search the paper's own
+        18-configuration hyperparameter grid on the validation fold only.};
+    \node[vd, right=of p3] (v3) {No reliable net gain at full-cohort scale.
+        Not the cause.};
+
+    \node[ph, below=of p3] (p4) {\textbf{Phase 4.} Split the folds at individual-window
+        granularity, ignoring clip identity.};
+    \node[vd, right=of p4] (v4) {\SI{100}{\percent} on every subject and every fold of
+        a three-subject screen. Leakage alone is sufficient.};
+
+    \node[ph, below=of p4] (p5) {\textbf{Phase 5.} Sweep a block size $b$ that
+        interpolates from window-level to clip-level splitting.};
+    \node[vd, right=of p5] (v5) {The published figure is matched to
+        \SI{0.17}{pp} at $b\approx44$, on the edge of a \SI{23}{pp} cliff.};
+
+    \node[outcome, below=6mm of p5.south west, anchor=north west] (finalbox)
+        {\textbf{Outcome.} The reported \SI{71.28}{\percent} is not reachable under any
+        leak-free protocol, and is recoverable only at one narrow degree of within-clip
+        window leakage. The honest ceiling on these features is
+        \SIrange{53}{58}{\percent}.};
+
+    \foreach \a/\b in {p1/p2, p2/p3, p3/p4, p4/p5} { \draw[ar] (\a) -- (\b); }
+    \draw[ar] ([xshift=10mm]p5.south west) -- ([xshift=10mm]finalbox.north west);
+    \end{tikzpicture}
+    \caption{The five-phase reproducibility investigation: Phases~1--3 eliminate
+    architecture, features, and hyperparameters in turn; Phase~4 establishes leakage
+    as a sufficient explanation; Phase~5 quantifies how much of it reproduces
+    \SI{71.28}{\percent}.}
+    \label{fig:five-phases}
+\end{figure}
 
 \paragraph{Phase 1 --- architecture $\times$ protocol ablation.}
 A $2 \times 2$ matrix crossed two model variants (\{official, paper-equation\})
@@ -238,45 +325,20 @@ whose crossing of the \SI{71.28}{\percent} line locates the amount of leaked
 temporal context that reproduces the published result. Given a mean clip length of
 approximately 43.6 windows at four seconds each, a block size may also be expressed
 as an equivalent quantity of leaked temporal context in seconds, which helps
-interpretation.
-
-\subsection{Why the Leakage Curve is a Cliff, not a Ramp}
-\label{sec:approach-cliff}
-
-One methodological expectation, later confirmed empirically
-(Chapter~\ref{ch:results}), is that the leakage--accuracy relationship is a sharp
-\textit{cliff} rather than a smooth \textit{ramp}. The mechanism follows from LDS
-smoothing. Because the linear dynamical system propagates information across adjacent
-windows, consecutive DE feature vectors within a clip become near-duplicates, and the
-effective number of independent samples per clip is far smaller than the raw window
-count. When the block size $b$ is small, almost every test block has a near-duplicate
-sibling in the training set, so accuracy saturates close to complete memorisation and
-stays nearly flat across a wide range of small $b$. Only once $b$ grows large enough
-that each contiguous block spans a substantial, distinct portion of a clip, so that
-test blocks no longer have a near-identical training neighbour, does the leakage
-advantage collapse. The transition from ``almost every block has a near-duplicate''
-to ``almost none do'' happens over a narrow range of $b$, so the curve falls steeply
-rather than tapering. The expected shape is a plateau at high accuracy for small $b$,
-then a steep drop toward the honest clip-level baseline over a short interval of block
-sizes, not a monotone linear decline.
+interpretation. Because LDS smoothing renders consecutive within-clip windows
+near-duplicate, the expected leakage--accuracy curve is a steep cliff rather than a
+gradual ramp.
 
 \subsection{Clip-Length Heterogeneity and Mid-Range Variance}
 \label{sec:approach-heterogeneity}
 
-The block-size mechanism interacts with a structural property of the dataset: clip
-lengths are heterogeneous, ranging from about 13 to 87 windows with a mean near 43.6.
-At a fixed intermediate block size, for example in the mid-30s, this heterogeneity
-adds variance to the measured accuracy, because the same nominal $b$ places different
-clips in qualitatively different regimes. Short clips whose length is at or below $b$
-are already effectively split at the whole-clip level and leak nothing, while long
-clips whose length far exceeds $b$ are still genuinely subdivided and continue to
-leak. A single block size therefore mixes leak-free and leaky clips within the same
-evaluation, and the proportion in each regime shifts with $b$. This mixing should be
-most pronounced at intermediate block sizes near the mean clip length, where the
-population straddles the transition, and it is why any single measured crossing point
-carries appreciable uncertainty rather than being a sharp threshold. The methodology
-accounts for this by sweeping $b$ densely through the transition region and reporting
-the full population-level curve rather than a single interpolated crossing value.
+Clip lengths are heterogeneous, ranging from about 13 to 87 windows with a mean near
+43.6; a fixed $b$ therefore simultaneously places short clips in the effectively
+leak-free regime and long clips in a genuinely leaky one, which is why any single
+measured crossing point carries appreciable uncertainty rather than being a sharp
+threshold. The methodology accounts for this by sweeping $b$ densely through the
+transition region and reporting the full population-level curve rather than a single
+interpolated crossing value.
 
 \section{Two Honest-Baseline Protocol Variants}
 \label{sec:approach-baselines}
@@ -296,26 +358,45 @@ reported as a robustness footnote. Reporting both makes clear that what counts a
 that validation-based early stopping can underperform fixed-epoch training when
 per-subject validation sets are small and noisy.
 
-\subsection{Per-Subject Variance and the Fuzziness of the Crossing Point}
-\label{sec:approach-variance}
+Table~\ref{tab:protocols} sets the two honest variants alongside the broken starting
+protocol and the two leaky ones, since the whole argument of the dissertation turns on
+the difference between five rows that share a model, a dataset and a training loop, and
+differ only in how windows are assigned to folds and how they are standardised.
 
-The single ``crossing point'' at which leakage reproduces \SI{71.28}{\percent} is
-inherently fuzzy, and the methodology is designed to expose that rather than hide it.
-Per-subject accuracies are widely dispersed at any fixed block size, with standard
-deviations of roughly 5--8 percentage points across the 20 subjects. This dispersion
-is not measurement noise; it reflects genuine subject-dependent leakage sensitivity.
-Subjects whose honest-protocol accuracy is already high need comparatively little
-leakage to exceed the target, whereas harder subjects need much more. The sweep
-showed this directly: a fixed block size that produced about \SI{79.29}{\percent} on
-a harder three-subject cohort produced about \SI{87.81}{\percent} on an easier cohort
-at the same setting, a gap of over eight percentage points at the same nominal
-leakage level. No single universal block size therefore reproduces the target for
-every subject, and reporting one crossing value would misrepresent the phenomenon.
-The methodology instead reports population-level curves with per-subject means and
-standard deviations over $n = 20$, treats the crossing point as an interval rather
-than a scalar, and reads the sharp cliff (Section~\ref{sec:approach-cliff}) as the
-robust qualitative finding, with the exact crossing block size as a secondary,
-population-averaged estimate.
+\begin{table}[t]
+    \centering
+    \caption{The five evaluation protocols compared in this dissertation; only the split
+    unit, standardisation scope, and model-selection rule differ. Accuracies are means
+    over all 20 subjects, except $b = 1$ (the three-subject Phase-4 screen).}
+    \label{tab:protocols}
+    \begin{tabular}{@{}p{0.15\textwidth}p{0.17\textwidth}p{0.15\textwidth}p{0.20\textwidth}
+                      S[table-format=3.2]@{\hspace{0.6em}}l@{}}
+        \toprule
+        Protocol & Split unit & $z$-score fitted on & Model selection
+            & {Acc.\ (\%)} & \\
+        \midrule
+        Broken (initial)
+            & Session & Whole dataset & Early stopping on the test fold
+            & 39.30 & {\footnotesize$\pm$9.40} \\
+        \addlinespace
+        Paper-faithful \newline (headline honest)
+            & Clip & Whole subject & None; fixed 200 epochs
+            & 53.40 & {\footnotesize$\pm$9.77} \\
+        \addlinespace
+        Fully isolated \newline (robustness check)
+            & Clip & Training windows only & Validation early stopping, 3 seeds
+            & 48.20 & {\footnotesize$\pm$0.90} \\
+        \addlinespace
+        Leaky, $b = 44$
+            & 44-window blocks within a clip & Whole subject & None; fixed 200 epochs
+            & 71.45 & {\footnotesize$\pm$3.72} \\
+        \addlinespace
+        Leaky, $b = 1$ \newline {\footnotesize(3 subjects)}
+            & Single window & Whole subject & None; fixed 200 epochs
+            & 100.00 & \\
+        \bottomrule
+    \end{tabular}
+\end{table}
 
 \section{Phase-2 Leakage-Robustness Study}
 \label{sec:approach-phase2}
@@ -374,9 +455,43 @@ takes the form
 where $L_{\text{CE}}$ is the (optionally intensity-weighted) cross-entropy for
 classification, $L_{\text{reg}}$ is the intensity-regression loss, and $\lambda$
 is a weighting scalar ($\lambda = 0.3$).
-Several IA-MAET variants were evaluated under the honest protocol,
-all scoring between \SI{47.12}{\percent} and \SI{48.37}{\percent}
+Several IA-MAET variants were evaluated under the honest protocol
 (Section~\ref{sec:res-phase2}).
+
+Table~\ref{tab:phase2-methods} sets out what each candidate adds, how much of the
+cohort it was evaluated on, and what came back. The three candidates are deliberately
+unrelated in mechanism: one supplies unlabelled data, one a spatial prior, one a
+finer supervisory signal. Section~\ref{sec:res-phase2} reads their convergence as the
+result.
+
+\begin{table}[t]
+    \centering
+    \caption{Phase-2 candidates, what each one adds to the baseline, and the scope of
+    its evaluation. ``Honest'' accuracies are not all on the same arm: MAET and
+    DAMS-GCT are full-cohort paper-faithful runs; IA-MAET uses the block-size sweep
+    harness at $b = 64$; SSL is a three-subject screen.}
+    \label{tab:phase2-methods}
+    \begin{tabular}{@{}p{0.17\textwidth}p{0.22\textwidth}p{0.16\textwidth}p{0.15\textwidth}p{0.19\textwidth}@{}}
+        \toprule
+        Candidate & What it adds & Cohort & Honest acc.\ (\%) & Outcome \\
+        \midrule
+        MAET & Reference baseline & 20 subjects & 53.40 & Reference \\
+        \addlinespace
+        Masked-feature SSL & Unlabelled windows via masked reconstruction
+            & 3 subjects, go/no-go & 42.48 fine-tuned vs 42.83 from scratch
+            & Stopped at the gate \\
+        \addlinespace
+        DAMS-GCT & Graph prior over the 62 channels, cross-modal attention
+            & 20 subjects & 42.34 & Null \\
+        \addlinespace
+        IA-MAET \newline (4 variants) & Auxiliary intensity regression and weighted loss
+            & 20 subjects, 3 seeds & 47.12--48.37 & Null \\
+        \addlinespace
+        Features A, B, C & Temporal delta; band-channel gate; band-graph tokeniser
+            & 3 subjects, kill-gate & {---} & No signal in screen \\
+        \bottomrule
+    \end{tabular}
+\end{table}
 
 \subsection{Supervisor-Directed Feature Study and the Kill-Gate Protocol}
 \label{sec:approach-killgate}
@@ -390,8 +505,7 @@ convolution with spatial-attention pooling, using an adjacency matrix derived fr
 electrode-distance via a Gaussian prior over the channel coordinates (Feature~C).
 All three features were subsequently evaluated and none advanced past the kill-gate
 (Section~\ref{sec:res-phase2}). A complementary DAMS-GCT run under the leaky
-protocol (block size~44) was also completed, yielding \SI{66.85}{\percent}
-$\pm$ \SI{4.13}{\percent} across all 20 subjects.
+protocol (block size~44) was also completed for comparison (Section~\ref{sec:res-stats}).
 
 To avoid spending scarce high-performance-computing budget on ideas that do not
 survive noise, each feature went through a \textit{kill-gate} protocol before any

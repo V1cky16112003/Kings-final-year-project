@@ -25,19 +25,11 @@ informed consent therefore rests with the dataset's originators at the BCMI
 Laboratory, Shanghai Jiao Tong University, who conducted the study under their
 institution's ethical governance framework.
 
-The original data collection involved 20 participants (10 male, 10 female) aged 19
-to 26 years who each attended four recording sessions in which they viewed 80
-emotionally evocative video clips spanning seven emotion categories, including
-negative-affect stimuli such as fear, disgust, anger and sadness
-\cite{jiang2025seed7}. The dataset's ethics statement records that the study was
-approved by the Scientific and Technical Ethics Committee of Shanghai Jiao Tong
-University (Application No.\ I2022283I), and that all subjects were informed of
-the experimental process before the first session and signed informed consent forms
-\cite{jiang2025seed7}. The published record does not describe the briefing content,
-any right-to-withdraw provision, or a post-session debriefing procedure; no claim
-is made about them here. The released feature files are identified only by
-anonymous numeric participant codes; the dataset website and paper record no
-further details of the de-identification procedure.
+The dataset's ethics statement records that the study was approved by the
+Scientific and Technical Ethics Committee of Shanghai Jiao Tong University
+(Application No.\ I2022283I), and that all participants signed informed consent
+forms \cite{jiang2025seed7}. The released feature files are identified only by
+anonymous numeric participant codes.
 
 Access to the dataset for this project required signing the SJTU Emotion EEG
 Dataset Licence Agreement and submitting it to the SEED website, after which a
@@ -48,10 +40,7 @@ terms of that licence, to restrict access to authorised systems, and not to atte
 re-identify participants. These obligations were respected throughout: the raw
 signals were never handled, the de-identified feature files remained within the
 project's secured high-performance-computing environment, and no feature file was
-shared outside that environment. Using a third-party dataset strictly within its
-licensed terms is part of acting within the limits of one's authority and respecting
-the rights of others, consistent with the BCS Code of Conduct's provisions on
-lawfulness and duty to relevant authority (Sections~1 and~3; \cite{bcs2022conduct}).
+shared outside that environment.
 
 \section{Privacy of Physiological and Affective Signals}
 \label{sec:lsep-privacy}
@@ -82,15 +71,9 @@ knowledge or consent; they could support \textit{manipulation}, for instance by
 adapting persuasive content to a detected emotional state; and they raise serious
 concerns about \textit{bias and fairness}, because a model trained on a limited
 demographic, here a cohort of 20 subjects, may perform unequally across populations
-that differ in physiology, culture or expressive norms. There is also a more basic
-scientific caution: the mapping from physiological signals to discrete emotions is
-neither universal nor fully validated, so confident deployment risks lending a veneer
-of objectivity to inferences that are inherently uncertain. This project deploys no
-such system. It is a research and reproducibility study with no operational
-deployment. The honest-reporting stance of
-the work is itself a partial safeguard: by showing that reported accuracies on this
-benchmark are inflated, the thesis discourages the premature deployment of
-over-claimed emotion-recognition systems. Having due regard for the legitimate rights
+that differ in physiology, culture or expressive norms. This project deploys no
+such system; it is a research and reproducibility study with no operational
+deployment. Having due regard for the legitimate rights
 of third parties and for the wider public interest, including the avoidance of harm,
 is a central principle of the BCS Code of Conduct's public-interest section
 (Section~1; \cite{bcs2022conduct}) and of the IET's requirement to hold paramount
@@ -107,17 +90,11 @@ evaluation-leakage artefact and establishing an honest leak-free baseline of abo
 codes require. Both the BCS Code of Conduct and the IET Rules of Conduct oblige
 members to act with integrity, to avoid misleading claims about their own work or the
 work of others, and to acknowledge limitations and criticism honestly
-(BCS Section~2, \cite{bcs2022conduct}; IET Rule~2, \cite{iet2023conduct}). This principle cuts two ways here. Outwardly, a critique of another team's
-published result must be advanced carefully, on evidence rather than assertion, and
-without impugning the integrity of the original authors: the thesis is explicit that
-the leakage is most plausibly an inadvertent, undocumented protocol choice, not
-misconduct, and it presents a reproducible evidentiary chain rather than a bare
-accusation. Inwardly, the same duty governs the author's own results: the negative
-and null findings, the Phase-2 methods that failed to recover the leaked accuracy and
-the fragility of the crossing point, are reported as prominently as the positive ones,
-and every uncertain figure is flagged rather than presented with false precision.
-Honest reporting of null results and limitations is not just good science; it is a
-professional obligation, and it is the ethical backbone of the dissertation.
+(BCS Section~2, \cite{bcs2022conduct}; IET Rule~2, \cite{iet2023conduct}). The
+critique of a published result is advanced on evidence rather than assertion and
+frames the leakage as an inadvertent protocol choice, not misconduct; the author's
+own null results and limitations are reported as prominently as the positive
+findings, and every uncertain figure is flagged.
 
 \section{Professional Conduct in Practice}
 \label{sec:lsep-practice}
