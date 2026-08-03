@@ -9,23 +9,23 @@
 \section{Overview and Design Rationale}
 \label{sec:approach-overview}
 
-This chapter describes the methodology used to investigate multimodal emotion
-recognition on the SEED-VII dataset \cite{jiang2025seed7}. The work began as an
-exact replication of the \textit{Multimodal Adaptive Emotion Transformer} (MAET)
-\cite{jiang2025seed7}, aiming to reproduce the reported subject-dependent multimodal
-accuracy of \SI{71.28}{\percent} (Table~IV of the source paper: EEG combined with
-eye-tracking, seven emotion classes, four-fold cross-validation). When replication
-under progressively more careful protocols failed to approach this figure, the
-project was reframed around a more useful question: \textit{is the reported accuracy
-reproducible under a leak-free evaluation protocol, and if not, what quantity of
-evaluation leakage accounts for the discrepancy?} The methodology has three connected
-strands: (i) a faithful architectural and pipeline replication
-(Section~\ref{sec:approach-maet}); (ii) a five-phase reproducibility investigation
-that isolates the cause of the gap and quantifies the leakage--accuracy relationship
-(Sections~\ref{sec:approach-protocol}--\ref{sec:approach-baselines}); and (iii) a
+The work began as an exact replication of the \textit{Multimodal Adaptive Emotion
+Transformer} (MAET) \cite{jiang2025seed7} on SEED-VII, aiming to reproduce the
+reported subject-dependent multimodal accuracy of \SI{71.28}{\percent} (Table~IV of
+the source paper: EEG combined with eye-tracking, seven emotion classes, four-fold
+cross-validation). Replication under progressively more careful protocols never came
+close. So the project was reframed around a more useful question: \textit{is the
+reported accuracy reproducible under a leak-free evaluation protocol, and if not,
+what quantity of evaluation leakage accounts for the discrepancy?}
+
+Answering that takes three connected strands: a faithful architectural and pipeline
+replication (Section~\ref{sec:approach-maet}); a five-phase reproducibility
+investigation that isolates the cause of the gap and quantifies the
+leakage--accuracy relationship
+(Sections~\ref{sec:approach-protocol}--\ref{sec:approach-baselines}); and a
 leakage-robustness study that tests whether modern architectures recover the lost
-accuracy once leakage is removed (Section~\ref{sec:approach-phase2}). One engineering
-constraint governed the whole investigation: the replicated architecture, held in the
+accuracy once leakage is removed (Section~\ref{sec:approach-phase2}). One
+engineering constraint governed all three. The replicated architecture, held in the
 source tree under \texttt{src/models/maet/}, was never modified, so that every
 observed effect could be attributed to the \textit{protocol} rather than to
 divergence from the published model.
@@ -33,31 +33,30 @@ divergence from the published model.
 \section{Dataset and Feature Representation}
 \label{sec:approach-data}
 
-All experiments use SEED-VII \cite{jiang2025seed7}, which comprises recordings
-from $S = 20$ subjects, each participating in four sessions in which 80 emotional
-video clips are viewed, eliciting $C = 7$ discrete emotion classes: happy, sad,
-fear, disgust, surprise, anger and neutral (indexed 0--6 respectively). Two
-modalities are used. The electroencephalography (EEG) modality is represented as
-\textit{differential entropy} (DE) features \cite{duan2013differential},
-computed over 62 channels and five frequency bands (delta, theta, alpha, beta,
-gamma), yielding a feature vector $\textbf{x}_{\text{eeg}} \in \mathbb{R}^{310}$
-per four-second, non-overlapping window. For a signal segment modelled as a
+SEED-VII \cite{jiang2025seed7} comprises recordings from $S = 20$ subjects, each
+participating in four sessions in which 80 emotional video clips are viewed. Between
+them the clips elicit $C = 7$ discrete emotion classes: happy, sad, fear, disgust,
+surprise, anger and neutral (indexed 0--6 respectively). Two modalities are used.
+Electroencephalography (EEG) is represented as \textit{differential entropy} (DE)
+features \cite{duan2013differential}, computed over 62 channels and
+five frequency bands (delta, theta, alpha, beta, gamma), yielding a feature vector
+$\textbf{x}_{\text{eeg}} \in \mathbb{R}^{310}$ per four-second, non-overlapping
+window. For a signal segment modelled as a
 Gaussian with variance $\sigma^{2}$, the differential entropy reduces to
 \begin{equation}
     h = \tfrac{1}{2}\ln\!\left(2\pi e\,\sigma^{2}\right),
     \label{eq:de}
 \end{equation}
 which is monotonic in log-band-power and is the standard affective-EEG descriptor
-\cite{zheng2015investigating}. The DE features are smoothed across time using a
-\textit{linear dynamical system} (LDS) \cite{shi2013eeg},
-which attenuates within-clip variance and is a central factor in the leakage
-phenomenon analysed later (Section~\ref{sec:approach-investigation}). The
-eye-tracking modality is represented as a 33-dimensional feature vector
-$\textbf{x}_{\text{eye}} \in \mathbb{R}^{33}$ of eye-movement statistics per
-window. Each subject contributes approximately 3{,}487 windows. The clip-label
-distribution is imbalanced by design: 12 clips for each of the six non-neutral
-emotions plus 8 neutral clips ($12 \times 6 + 8 = 80$), which motivates the use of
-macro-averaged metrics alongside accuracy
+\cite{zheng2015investigating}. A \textit{linear dynamical system} (LDS)
+\cite{shi2013eeg} then smooths the DE features across time, attenuating within-clip
+variance, and it is a central factor in the leakage phenomenon analysed later
+(Section~\ref{sec:approach-investigation}). Eye-tracking is represented as a
+33-dimensional feature vector $\textbf{x}_{\text{eye}} \in \mathbb{R}^{33}$ of
+eye-movement statistics per window. Each subject contributes approximately 3{,}487
+windows. Clip labels are imbalanced by design: 12 clips for each of the six
+non-neutral emotions plus 8 neutral clips ($12 \times 6 + 8 = 80$), which motivates
+the use of macro-averaged metrics alongside accuracy
 (Section~\ref{sec:approach-uncertainty}).
 
 \subsection{External Validation Dataset: MultiPhysio-HRC}
@@ -67,8 +66,9 @@ A leakage argument established on a single dataset cannot distinguish a property
 of that dataset from a property of the evaluation protocol. To separate the two,
 the block-size analysis of Section~\ref{sec:approach-investigation} is repeated
 on MultiPhysio-HRC \cite{multiphysio2025}, a psychophysiological dataset
-collected at SUPSI during industrial human--robot collaboration. It was selected
-because it shares no relevant property with SEED-VII: a different laboratory, a
+collected at SUPSI during industrial human--robot collaboration. MultiPhysio-HRC was
+selected precisely because it shares no relevant property with SEED-VII: a different
+laboratory, a
 12-channel \textit{dry} Bitbrain Diadem headset rather than a 62-channel wet
 NeuroScan system, stress and workload induction through cognitive and
 manipulation tasks rather than film clips, and, most importantly, features
@@ -92,26 +92,24 @@ excluding participants with fewer than four trials per class, the cohort
 comprises 44 participants, 665 trials and 31{,}733 windows, with a
 majority-class floor of 61.56\%.
 
-This validation is deliberately unimodal. The leakage mechanism under
-examination concerns temporal autocorrelation among EEG feature windows, and the
-only candidate second modalities in this dataset are unsuitable: the facial
-action units are frame-level and carry no window index, while the peripheral
-physiological features are computed over sixty-second windows, so broadcasting
-them across the twelve five-second EEG windows they span would manufacture
-precisely the within-trial leakage the experiment is designed to measure. MAET
-accepts unimodal EEG input by construction, so no architectural change is
-required. All model and optimisation hyperparameters are held at the SEED-VII
-values, and only the input and output dimensions differ; any change in the
-resulting curve is therefore attributable to the dataset rather than to a
-difference in configuration.
+This validation is deliberately unimodal. Temporal autocorrelation among EEG feature
+windows is the mechanism under examination, and neither candidate second modality in
+this dataset is suitable. Facial action units are frame-level and carry no window
+index. Peripheral physiological features are computed over sixty-second windows, so
+broadcasting them across the twelve five-second EEG windows they span would
+manufacture precisely the within-trial leakage the experiment exists to measure. MAET
+accepts unimodal EEG input by construction, so no architectural change is required.
+All model and optimisation hyperparameters are held at the SEED-VII values, and only
+the input and output dimensions differ, which makes any change in the resulting curve
+attributable to the dataset rather than to a difference in configuration.
 
 \section{MAET Architecture Replication}
 \label{sec:approach-maet}
 
-The MAET model was reimplemented to match the official reference implementation
+MAET was reimplemented to match the official reference implementation
 \cite{jiang2025seed7} line-for-line (source code available at
-\url{https://github.com/935963004/MAET}). The forward pipeline is summarised in
-Figure~\ref{fig:maet-arch}. Each modality is first projected by a
+\url{https://github.com/935963004/MAET}). Figure~\ref{fig:maet-arch} summarises the
+forward pipeline. Each modality is first projected by a
 \textit{MultiViewEmbedding} module that produces $v = 5$ view tokens together with
 a modality-specific classification token, giving token sequences
 $[\,\textbf{CLS}_{\text{eeg}} \mid 5\text{ tokens}\,]$ and
@@ -125,7 +123,7 @@ design \cite{vaswani2017attention},
 augmented with LayerScale \cite{touvron2021going}
 (initial value 0.1) and stochastic depth (DropPath) \cite{huang2016deep}.
 
-The hyperparameters replicate the published configuration: embedding dimension
+Hyperparameters replicate the published configuration: embedding dimension
 $d = 64$, $H = 4$ attention heads, depth 3 (two adaptive plus one mixture), MLP
 expansion ratio 4.0, query--key--value bias enabled, mixed-feed-forward start
 index 2, and dropout, attention dropout and drop-path rates all set to 0.1.
@@ -153,9 +151,10 @@ probabilities.
 \section{Canonical Clip-Level Evaluation Protocol}
 \label{sec:approach-protocol}
 
-The most consequential methodological decision concerns how windows are partitioned
-into cross-validation folds. The source paper does not use leave-one-session-out
-validation; instead, the four sessions are merged and cut into four folds at
+How windows are partitioned into cross-validation folds is the most consequential
+methodological decision in the project. The source paper does not use
+leave-one-session-out validation; instead, the four sessions are merged and cut into
+four folds at
 \textit{clip} granularity, such that each fold contains five clips drawn from each of
 the four sessions. A window belonging to clip index $v \in \{1, \dots, 80\}$
 (one-based) is assigned to fold
@@ -218,9 +217,9 @@ against which all subsequent experiments are compared.
 \section{The Reproducibility Investigation}
 \label{sec:approach-investigation}
 
-The investigation proceeded in five phases, each holding the model fixed and
-varying only one methodological factor, so that the cause of the reproducibility
-gap could be attributed unambiguously. All phases used the best-performing fixed
+Five phases structured the investigation, each holding the model fixed and varying
+only one methodological factor, so that the cause of the reproducibility gap could be
+attributed unambiguously. All phases used the best-performing fixed
 configuration identified in Phase~3 (the paper-equation model variant under the
 paper-faithful protocol). Figure~\ref{fig:five-phases} gives the sequence with the
 verdict each phase returned; the phases are described individually below.
@@ -295,8 +294,7 @@ The paper's exact 18-configuration grid (learning rate
 $\in \{3\times10^{-5}, 1\times10^{-4}, 3\times10^{-4}\}$, weight decay
 $\in \{1\times10^{-4}, 1\times10^{-2}, 1\times10^{-1}\}$, and embedding dimension
 $\in \{32, 64\}$) was searched using the validation fold only, so that the test
-fold remained untouched. The winning configuration was then confirmed on all 20
-subjects.
+fold remained untouched. Its winner was then confirmed on all 20 subjects.
 
 \paragraph{Phase 4: window-level split.}
 To test the leakage hypothesis directly, the four-fold split was performed at
@@ -333,35 +331,35 @@ gradual ramp.
 \label{sec:approach-heterogeneity}
 
 Clip lengths are heterogeneous, ranging from about 13 to 87 windows with a mean near
-43.6; a fixed $b$ therefore simultaneously places short clips in the effectively
-leak-free regime and long clips in a genuinely leaky one, which is why any single
-measured crossing point carries appreciable uncertainty rather than being a sharp
-threshold. The methodology accounts for this by sweeping $b$ densely through the
-transition region and reporting the full population-level curve rather than a single
-interpolated crossing value.
+43.6. A fixed $b$ therefore places short clips in the effectively leak-free regime
+and long clips in a genuinely leaky one at the same time, which is why any single
+measured crossing point carries appreciable uncertainty rather than marking a sharp
+threshold. Sweeping $b$ densely through the transition region and reporting the full
+population-level curve, rather than one interpolated crossing value, is how the
+methodology accommodates that.
 
 \section{Two Honest-Baseline Protocol Variants}
 \label{sec:approach-baselines}
 
-Two legitimately leak-free protocols were retained, because they differ in
-preprocessing strictness and give materially different baselines, and that
-difference is itself a methodological finding. The \textit{paper-faithful} protocol
-applies a global per-subject $z$-score (matching the source paper's own description
-in \S V-D) and trains for a fixed 200 epochs with no early stopping. It is the
-protocol against which the whole leakage curve of
-Section~\ref{sec:approach-investigation} is measured, so it is adopted as the
-headline honest baseline. The \textit{fully train/test-isolated} protocol instead
+Two legitimately leak-free protocols were retained. They differ in preprocessing
+strictness and give materially different baselines, and that difference is itself a
+methodological finding. The \textit{paper-faithful} protocol applies a global
+per-subject $z$-score (matching the source paper's own description in \S V-D) and
+trains for a fixed 200 epochs with no early stopping. Because the whole leakage curve
+of Section~\ref{sec:approach-investigation} is measured against it, it is adopted as
+the headline honest baseline. The \textit{fully train/test-isolated} protocol instead
 fits the $z$-score on training windows only (Equation~\ref{eq:zscore}) and applies
 validation-based early stopping, averaged over three fixed random seeds; it is
-reported as a robustness footnote. Reporting both makes clear that what counts as an
-``honest baseline'' depends on how strictly leak-free preprocessing is defined, and
-that validation-based early stopping can underperform fixed-epoch training when
-per-subject validation sets are small and noisy.
+reported as a robustness footnote. Keeping both on the record makes two things
+visible: that what counts as an ``honest baseline'' depends on how strictly
+leak-free preprocessing is defined, and that validation-based early stopping can
+underperform fixed-epoch training when per-subject validation sets are small and
+noisy.
 
-Table~\ref{tab:protocols} sets the two honest variants alongside the broken starting
-protocol and the two leaky ones, since the whole argument of the dissertation turns on
-the difference between five rows that share a model, a dataset and a training loop, and
-differ only in how windows are assigned to folds and how they are standardised.
+Table~\ref{tab:protocols} sets those two variants alongside the broken starting
+protocol and the two leaky ones. Its five rows share a model, a dataset and a
+training loop. They differ only in how windows are assigned to folds and how they are
+standardised, and the whole argument of the dissertation turns on that difference.
 
 \begin{table}[t]
     \centering
@@ -401,8 +399,9 @@ differ only in how windows are assigned to folds and how they are standardised.
 \section{Phase-2 Leakage-Robustness Study}
 \label{sec:approach-phase2}
 
-The second strand asks whether modern architectural or training advances recover
-the accuracy lost to the leak-free protocol. Every method was evaluated under the
+Whether modern architectural or training advances recover the accuracy lost to the
+leak-free protocol is what the second strand asks. Every method was evaluated under
+the
 same paper-faithful protocol of Section~\ref{sec:approach-baselines}, so that any
 gain or null result is directly comparable with the honest baseline. A null result
 is treated as a legitimate and reportable finding.
@@ -417,10 +416,7 @@ from seed noise: a claimed gain or loss of a few percentage points is only credi
 if it survives seed averaging, since the run-to-run standard deviation is itself
 comparable in size to the effects being tested. The three seeds were held fixed
 across the baseline and every candidate method, so paired per-subject comparisons
-across the 20 subjects isolate the method effect from both subject and seed
-variation. This makes an ``honest null'', a method that fails to beat the baseline
-once noise is controlled, a defensible conclusion rather than the product of an
-unlucky run.
+across the 20 subjects isolate the method effect from both subject and seed variation.
 
 \subsection{Candidate Methods}
 \label{sec:approach-candidates}
@@ -507,16 +503,16 @@ All three features were subsequently evaluated and none advanced past the kill-g
 (Section~\ref{sec:res-phase2}). A complementary DAMS-GCT run under the leaky
 protocol (block size~44) was also completed for comparison (Section~\ref{sec:res-stats}).
 
-To avoid spending scarce high-performance-computing budget on ideas that do not
-survive noise, each feature went through a \textit{kill-gate} protocol before any
-full-cohort evaluation. A candidate was first smoke-tested on three subjects across
-three seeds, and its mean effect relative to the baseline was compared against the
-seed-noise floor established in Section~\ref{sec:approach-seed}. If the measured
-change fell inside that noise band, meaning the candidate produced no effect
-distinguishable from run-to-run variation, it was stopped at the gate and not
-promoted to a full 20-subject, seed-averaged run. This conserves compute for
-candidates that show a genuine signal on the small cohort, and it records an early
-null as a legitimate outcome rather than an inconclusive one.
+Each feature went through a \textit{kill-gate} protocol before any full-cohort
+evaluation, so that scarce high-performance-computing budget was not spent on ideas
+that do not survive noise. A candidate was first smoke-tested on three subjects
+across three seeds, and its mean effect relative to the baseline was compared against
+the seed-noise floor established in Section~\ref{sec:approach-seed}. Candidates whose
+measured change fell inside that noise band produced no effect distinguishable from
+run-to-run variation, and were stopped at the gate rather than promoted to a full
+20-subject, seed-averaged run. The gate conserves compute for candidates showing
+genuine signal on the small cohort, and it records an early null as a legitimate
+outcome rather than an inconclusive one.
 
 \section{Evaluation Metrics}
 \label{sec:approach-uncertainty}
@@ -528,16 +524,14 @@ hoc from saved predictions without any retraining.
 \section{Reproducibility Engineering}
 \label{sec:approach-repro}
 
-The original training framework serialised no artefacts: fold checkpoints were
+The original training framework serialised no artefacts. Fold checkpoints were
 written to temporary files and deleted, and the $z$-score statistics were computed
-in memory and discarded. To support independent verification, an export pipeline
-was built to save the trained weights together with the exact standardisation
-statistics on which each result depended. The codebase was then
-consolidated to a single canonical evaluation path, documented in a reproduction
-guide with pinned dependencies, fixed seeds, an offline installation self-test,
-and unit tests covering the intensity-weighted loss and multitask training paths
-(\texttt{tests/ia\_maet/}).
-The raw-EEG foundation-model direction was scoped out because such models require raw
-signal input, whereas this project has access only to the 310-dimensional DE
-features; this is recorded as a deliberate scoping decision rather than a negative
-result.
+in memory and discarded, so no result could be re-checked after the fact. An export
+pipeline now saves the trained weights together with the exact standardisation
+statistics each result depended on. The codebase was then consolidated to a single
+canonical evaluation path, documented in a reproduction guide with pinned
+dependencies, fixed seeds, an offline installation self-test, and unit tests covering
+the intensity-weighted loss and multitask training paths (\texttt{tests/ia\_maet/}).
+One direction was scoped out rather than tried and failed: raw-EEG foundation models
+need raw signal input, and this project has access only to the 310-dimensional DE
+features.

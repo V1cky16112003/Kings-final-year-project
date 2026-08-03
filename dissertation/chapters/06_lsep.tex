@@ -5,25 +5,23 @@
 \chapter{Legal, Social, Ethical and Professional Issues}
 \label{ch:lsep}
 
-This chapter examines the legal, social, ethical and professional dimensions of the
-work. Because the project analyses human physiological signals and questions the
-credibility of a published benchmark, it engages both the governance of sensitive
-biometric data and the professional duty of honest reporting. The discussion is
-related throughout to the British Computer Society (BCS) Code of Conduct and the
-Institution of Engineering and Technology (IET) Rules of Conduct, which set out the
-professional standards the author is expected to meet.
+Analysing human physiological signals and questioning the credibility of a published
+benchmark raise two fairly different sets of obligations: the governance of sensitive
+biometric data, and the professional duty of honest reporting. Both are treated below
+against the British Computer Society (BCS) Code of Conduct and the Institution of
+Engineering and Technology (IET) Rules of Conduct, which set out the professional
+standards the author is expected to meet.
 
 \section{Data Governance and Informed Consent}
 \label{sec:lsep-consent}
 
-The project uses the SEED-VII dataset \cite{jiang2025seed7}, which contains
-electroencephalography and eye-tracking recordings from human participants exposed to
-emotionally evocative stimuli. No new data were collected; all analysis was performed
-on the pre-existing, de-identified feature representations distributed with the
-dataset. Responsibility for the primary ethical approval, participant recruitment and
-informed consent therefore rests with the dataset's originators at the BCMI
-Laboratory, Shanghai Jiao Tong University, who conducted the study under their
-institution's ethical governance framework.
+SEED-VII \cite{jiang2025seed7} contains electroencephalography and eye-tracking
+recordings from human participants exposed to emotionally evocative stimuli. No new
+data were collected. All analysis ran on the pre-existing, de-identified feature
+representations distributed with the dataset, so responsibility for the primary
+ethical approval, participant recruitment and informed consent rests with the
+dataset's originators at the BCMI Laboratory, Shanghai Jiao Tong University, who
+conducted the study under their institution's ethical governance framework.
 
 The dataset's ethics statement records that the study was approved by the
 Scientific and Technical Ethics Committee of Shanghai Jiao Tong University
@@ -35,12 +33,11 @@ Access to the dataset for this project required signing the SJTU Emotion EEG
 Dataset Licence Agreement and submitting it to the SEED website, after which a
 personal download link was issued following review by the dataset administrators.
 Use is restricted to academic research only, and redistribution to third parties is
-prohibited. The author's obligations are therefore to use the data only within the
-terms of that licence, to restrict access to authorised systems, and not to attempt to
-re-identify participants. These obligations were respected throughout: the raw
-signals were never handled, the de-identified feature files remained within the
-project's secured high-performance-computing environment, and no feature file was
-shared outside that environment.
+prohibited. Three obligations follow: to use the data only within the terms of that
+licence, to restrict access to authorised systems, and not to attempt to re-identify
+participants. All three were respected throughout. Raw signals were never handled, the
+de-identified feature files stayed inside the project's secured
+high-performance-computing environment, and no feature file was shared outside it.
 
 \section{Privacy of Physiological and Affective Signals}
 \label{sec:lsep-privacy}
@@ -50,15 +47,17 @@ behavioural data are not. They are \textit{biometric}, in that patterns of neura
 oculomotor activity can be person-specific, and they are \textit{affective}, in that
 they encode inferred emotional states the individual may not have chosen to disclose.
 Under data-protection law such signals attract heightened protection as a special
-category of personal data \cite[Art.~9]{dpact2018}, and their misuse carries a greater risk of harm. Even the de-identified
-differential-entropy features used here are not wholly free of risk, because
-subject-dependent models are, by construction, tuned to individual physiological
-signatures. The project reduces these risks by working only with de-identified
-features, by not linking them to any external identifier, and by ensuring no
-inference is performed on live or re-identifiable recordings. Handling personal data with due care for privacy and
-security reflects the professional competence and diligence expected under both the
-BCS Code of Conduct (Section~2; \cite{bcs2022conduct}) and the IET Rules of
-Conduct (Rule~1; \cite{iet2023conduct}).
+category of personal data \cite[Art.~9]{dpact2018}, and their misuse carries a
+greater risk of harm.
+
+Even the de-identified differential-entropy features used here are not wholly free of
+risk, since subject-dependent models are by construction tuned to individual
+physiological signatures. Three measures reduce that exposure: the features are used
+only in de-identified form, they are never linked to any external identifier, and no
+inference is performed on live or re-identifiable recordings. Handling personal data
+with due care for privacy and security reflects the professional competence and
+diligence expected under both the BCS Code of Conduct (Section~2;
+\cite{bcs2022conduct}) and the IET Rules of Conduct (Rule~1; \cite{iet2023conduct}).
 
 \section{Societal Risks of Automated Emotion Recognition}
 \label{sec:lsep-society}
@@ -67,13 +66,13 @@ Automated emotion recognition is a dual-use technology, and its societal risks
 deserve explicit acknowledgement independent of the academic purpose of this work.
 Deployed without safeguards, such systems could enable covert emotional
 \textit{surveillance}, inferring the affective states of individuals without their
-knowledge or consent; they could support \textit{manipulation}, for instance by
-adapting persuasive content to a detected emotional state; and they raise serious
+knowledge or consent. They could support \textit{manipulation}, for instance by
+adapting persuasive content to a detected emotional state. And they raise serious
 concerns about \textit{bias and fairness}, because a model trained on a limited
 demographic, here a cohort of 20 subjects, may perform unequally across populations
-that differ in physiology, culture or expressive norms. This project deploys no
-such system; it is a research and reproducibility study with no operational
-deployment. Having due regard for the legitimate rights
+that differ in physiology, culture or expressive norms. No such system is deployed
+here. This is a research and reproducibility study with no operational deployment.
+Having due regard for the legitimate rights
 of third parties and for the wider public interest, including the avoidance of harm,
 is a central principle of the BCS Code of Conduct's public-interest section
 (Section~1; \cite{bcs2022conduct}) and of the IET's requirement to hold paramount
@@ -82,30 +81,28 @@ the health, safety and wellbeing of the public (Rule~3; \cite{iet2023conduct}).
 \section{Reproducibility and Honest Reporting as Professional Integrity}
 \label{sec:lsep-integrity}
 
-The professional issue most directly engaged by this dissertation is the duty of
-honesty and integrity in reporting results. The core contribution, showing that a
-published \SI{71.28}{\percent} benchmark is reproducible only through an
-evaluation-leakage artefact and establishing an honest leak-free baseline of about
-\SIrange{53}{58}{\percent}, is itself an exercise in the integrity that professional
-codes require. Both the BCS Code of Conduct and the IET Rules of Conduct oblige
-members to act with integrity, to avoid misleading claims about their own work or the
-work of others, and to acknowledge limitations and criticism honestly
-(BCS Section~2, \cite{bcs2022conduct}; IET Rule~2, \cite{iet2023conduct}). The
-critique of a published result is advanced on evidence rather than assertion and
-frames the leakage as an inadvertent protocol choice, not misconduct; the author's
-own null results and limitations are reported as prominently as the positive
+Honesty and integrity in reporting results is the professional issue this
+dissertation engages most directly. Its core contribution is itself an exercise in
+that integrity: showing that a published \SI{71.28}{\percent} benchmark is
+reproducible only through an evaluation-leakage artefact, and establishing an honest
+leak-free baseline of about \SIrange{53}{58}{\percent}. Both the BCS Code of Conduct
+and the IET Rules of Conduct oblige members to act with integrity, to avoid
+misleading claims about their own work or the work of others, and to acknowledge
+limitations and criticism honestly (BCS Section~2, \cite{bcs2022conduct}; IET
+Rule~2, \cite{iet2023conduct}). Evidence rather than assertion carries the critique
+here, and it frames the leakage as an inadvertent protocol choice rather than
+misconduct. Null results and limitations are reported as prominently as the positive
 findings, and every uncertain figure is flagged.
 
 \section{Professional Conduct in Practice}
 \label{sec:lsep-practice}
 
-Finally, the day-to-day conduct of the project reflected the competence and diligence
-expected of a computing professional. Experimental protocols were documented so that
-results could be reproduced independently; the exact-replication reference
-implementation was never modified, so that observed effects could be attributed
-correctly; dependencies, seeds and evaluation paths were pinned and recorded; and
-claims were tied to logged experimental evidence rather than to recollection. These
-practices put into effect the BCS and IET requirements to maintain professional
-competence, to work with due care, and to keep accurate records
-(BCS Section~2, \cite{bcs2022conduct}; IET Rule~1, \cite{iet2023conduct}), and they are how the ethical commitments described above were honoured rather than
-merely asserted.
+Day-to-day conduct on the project reflected the competence and diligence expected of
+a computing professional. Experimental protocols were documented so that results could
+be reproduced independently; the exact-replication reference implementation was never
+modified, so that observed effects could be attributed correctly; dependencies, seeds
+and evaluation paths were pinned and recorded; and claims were tied to logged
+experimental evidence rather than to recollection. Those practices put into effect the
+BCS and IET requirements to maintain professional competence, to work with due care,
+and to keep accurate records (BCS Section~2, \cite{bcs2022conduct}; IET Rule~1,
+\cite{iet2023conduct}).

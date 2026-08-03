@@ -6,13 +6,13 @@
 \chapter{Background}
 \label{ch:background}
 
-This chapter gives the technical grounding needed for the rest of the
-dissertation. It assumes familiarity with machine learning but not with affective
-neurophysiology. It covers how emotions are represented, how electroencephalography
-and its differential-entropy features work, why the temporal smoothing applied to
-those features matters for the later leakage finding, what the eye-tracking modality
-adds, the transformer mechanisms behind the model, data leakage in cross-validation,
-and the evaluation metrics used throughout.
+The material here assumes familiarity with machine learning but not with affective
+neurophysiology. It runs from how emotions are represented, through the EEG and
+eye-tracking signals and the differential-entropy features derived from them, to the
+transformer mechanisms behind the model and the metrics used to evaluate it. One
+section sits slightly out of order. Section~\ref{sec:bg-lds}, on the temporal
+smoothing applied to the DE features, appears in the background rather than the
+methodology because the dissertation's central finding begins there.
 
 \section{Representing Emotion}
 \label{sec:bg-emotion}
@@ -24,16 +24,15 @@ anger, are universal and neurophysiologically distinct. The \textit{dimensional}
 view instead places affect in a continuous low-dimensional space, most commonly the
 valence--arousal plane of the circumplex model \cite{russell1980}, where valence
 captures the pleasant--unpleasant axis and arousal the calm--excited axis. The two
-views are complementary rather than contradictory: discrete emotions can be located
-as regions within the dimensional space, and arousal in particular is a useful lens
-for interpreting which categories are easier or harder to distinguish from
-physiological signals.
+views are complementary rather than contradictory. Discrete emotions can be located
+as regions within the dimensional space, and arousal in particular helps explain
+which categories are easier or harder to distinguish from physiological signals.
 
 Figure~\ref{fig:circumplex} places the seven SEED-VII categories on that plane. The
-arrangement is a reading aid rather than a measurement, but it earns its place twice
-over: it explains a design choice in the dataset, since the authors deliberately
-selected stimuli for \textit{neutral} surprise so that the class would not be confused
-with happiness, sadness or fear \cite{jiang2025seed7}, and the arousal axis later turns
+arrangement is a reading aid rather than a measurement, but it does two jobs. It
+explains a design choice in the dataset, since the authors deliberately selected
+stimuli for \textit{neutral} surprise so that the class would not be confused with
+happiness, sadness or fear \cite{jiang2025seed7}. And the arousal axis later turns
 out to predict which classes the model recognises well
 (Section~\ref{sec:res-perclass}).
 
@@ -123,18 +122,17 @@ is the strongest band in isolation.
 
 The specific feature used here is \textit{differential entropy} (DE)
 \cite{duan2013differential}. For a band-limited signal segment that is
-approximately Gaussian, the differential entropy reduces to a simple function of the
-segment variance, given in Equation~\ref{eq:de} of Chapter~\ref{ch:approach}; it is
-therefore monotonically related to the logarithm of band power and inherits band
-power's discriminative properties while compressing the dynamic range in a way that
-suits neural-network training. DE has become the de facto standard descriptor for
-affective EEG on the SEED family of datasets \cite{zheng2015investigating}.
-Computing one DE value per channel and per band over each analysis window yields a
-feature of dimension $62 \times 5 = 310$; this 310-dimensional vector, one per
-four-second window, is the EEG representation used throughout the project. The
-project has access only to these DE features, not to the underlying raw EEG, and this
-constraint later scopes out raw-signal foundation models
-(Section~\ref{sec:approach-repro}).
+approximately Gaussian, DE reduces to a simple function of the segment variance,
+given in Equation~\ref{eq:de} of Chapter~\ref{ch:approach}. It is therefore
+monotonically related to the logarithm of band power, and it inherits band power's
+discriminative properties while compressing the dynamic range in a way that suits
+neural-network training. On the SEED family of datasets, DE has become the de facto
+standard descriptor for affective EEG \cite{zheng2015investigating}. One DE value per
+channel and per band over each analysis window gives a feature of dimension
+$62 \times 5 = 310$, one such vector per four-second window, and that is the EEG
+representation used throughout the project. Only these DE features were available,
+not the underlying raw EEG, a constraint that later scopes out raw-signal foundation
+models (Section~\ref{sec:approach-repro}).
 
 \section{Temporal Smoothing with a Linear Dynamical System}
 \label{sec:bg-lds}
@@ -147,21 +145,20 @@ variable that evolves slowly and smoothly over time, and treats each observed DE
 window as a noisy measurement of that latent state. Filtering the sequence through
 the model replaces each raw window with an estimate that borrows strength from its
 temporal neighbours, giving a much cleaner feature trajectory that improves
-classification accuracy under conventional evaluation.
+classification accuracy under conventional evaluation. Coupling each window to its
+temporal neighbours is, however, exactly what the filter does by construction:
+windows within the same video clip are pulled toward a shared underlying estimate
+and end up as \textit{near-duplicate} vectors.
 
-Smoothing is introduced here, ahead of the methodology, because it is where the
-central finding of the dissertation begins. By construction, LDS smoothing couples
-each window to those adjacent to it in time: neighbouring windows within the same
-video clip are pulled toward a shared underlying estimate and become
-\textit{near-duplicate} vectors. The operation that makes the features cleaner also
-makes windows from the same clip highly redundant. As Chapters~\ref{ch:approach}
-and~\ref{ch:results} show, this redundancy is harmless under a clip-level evaluation,
-but it becomes a severe source of train/test leakage as soon as windows from one clip
-are allowed to fall on both sides of a cross-validation split. Temporal smoothing and
-within-clip redundancy are, in effect, the same property seen from two directions.
+The operation that cleans the features is the operation that makes them redundant.
 
-The redundancy can be measured directly, and Figure~\ref{fig:window-similarity} does
-so. Two adjacent EEG windows from the same clip have a cosine similarity of
+Under a clip-level evaluation that redundancy is harmless. It becomes a severe
+source of train/test leakage the moment
+windows from one clip are allowed to fall on both sides of a cross-validation split,
+which is what Chapters~\ref{ch:approach} and~\ref{ch:results} document.
+
+Figure~\ref{fig:window-similarity} measures the redundancy directly. Two adjacent
+EEG windows from the same clip have a cosine similarity of
 \num{0.99997}, so for any practical purpose they are the same vector, and windows a
 full clip length apart still sit at \num{0.947}. The eye features are the control the
 dataset happens to provide: recorded from the same clips but not LDS-smoothed, they
@@ -193,25 +190,25 @@ different physiological mechanisms from the cortical activity measured by EEG.
 Because the two modalities are only partially correlated, they complement each
 other: eye-movement statistics can disambiguate emotional states that look similar in
 band-power space, and fusing EEG with eye signals has been shown to outperform either
-modality alone \cite{zheng2019emotiometer}. One asymmetry matters here: the eye
-features are not subjected to the same LDS smoothing as the DE features, and
-Figure~\ref{fig:window-similarity} shows that they carry far less within-clip
-redundancy as a result, which is what makes them a usable control on the smoothing.
+modality alone \cite{zheng2019emotiometer}. One asymmetry matters here. The eye
+features never pass through the LDS smoother, so they carry far less within-clip
+redundancy (Figure~\ref{fig:window-similarity}), which is what makes them a usable
+control on the smoothing.
 
 \section{Transformers and Attention}
 \label{sec:bg-transformer}
 
 The model replicated in this project is built from transformer blocks
-\cite{vaswani2017attention}. The core operation is \textit{self-attention}, in
-which every element of an input sequence computes a weighted combination of all
-elements, with the weights determined by learned query--key compatibilities; this
-lets the model relate distant parts of the input without the locality constraints of
-convolution. \textit{Multi-head} attention runs several such attention operations in
-parallel over learned projections of the input, allowing different heads to
-specialise in different relationships, before recombining their outputs. Each block
-interleaves attention with a position-wise feed-forward network and uses residual
-connections and layer normalisation \cite{ba2016layer} to remain trainable at depth,
-in contrast to the batch normalisation \cite{ioffe2015batch} prevalent in convolutional models.
+\cite{vaswani2017attention}. Its core operation is \textit{self-attention}. Every
+element of an input sequence computes a weighted combination of all the others, with
+the weights set by learned query--key compatibilities, which lets the model relate
+distant parts of the input without the locality constraints of convolution.
+\textit{Multi-head} attention runs several such operations in parallel over learned
+projections of the input, so different heads can specialise in different
+relationships before their outputs are recombined. Each block interleaves attention
+with a position-wise feed-forward network and uses residual connections and layer
+normalisation \cite{ba2016layer} to remain trainable at depth, in contrast to the
+batch normalisation \cite{ioffe2015batch} prevalent in convolutional models.
 
 Transformers were adapted from sequences to fixed-dimensional inputs by treating a
 small set of learned or projected tokens as the sequence, a design popularised for
@@ -245,18 +242,17 @@ selection, for example by early-stopping on it. The form most central to this
 dissertation is \textit{sample-correlation leakage}: when individual samples are not
 independent but temporally or otherwise correlated, splitting them at the wrong
 granularity places near-identical samples on both sides of the train/test boundary,
-so the model can score high test accuracy by memorising training examples. This
-danger is acute precisely when features are temporally smoothed. As
-Section~\ref{sec:bg-lds} explained, LDS smoothing makes DE windows within a clip
+so the model can score high test accuracy by memorising training examples.
+
+Temporal smoothing is exactly the condition under which that danger becomes acute.
+Section~\ref{sec:bg-lds} described how LDS smoothing makes DE windows within a clip
 near-duplicates, so a subject-dependent cross-validation that splits at the window
 level rather than the clip level scatters those near-duplicates across folds and
-leaks the test labels. Subject-dependent evaluation on smoothed physiological
-features is therefore unusually exposed to sample-correlation leakage, and guarding
-against it means splitting at the level of the independent unit, the video clip,
-rather than the correlated window. This principle governs the methodology of
-Chapter~\ref{ch:approach} and is the mechanism behind the results of
-Chapter~\ref{ch:results}. Figure~\ref{fig:split-granularity} contrasts the two
-granularities on the same three clips.
+leaks the test labels. Guarding against it means splitting at the level of the
+independent unit, the video clip, rather than at the level of the correlated window.
+That principle governs the methodology of Chapter~\ref{ch:approach}, and
+Figure~\ref{fig:split-granularity} contrasts the two granularities on the same three
+clips.
 
 \begin{figure}[t]
     \centering
@@ -315,14 +311,13 @@ granularities on the same three clips.
 \label{sec:bg-metrics}
 
 The headline metric for a multi-class problem is \textit{accuracy}, the proportion
-of windows classified correctly. Accuracy alone is misleading under class
-imbalance, because a classifier can score well by favouring frequent classes; in
-SEED-VII the neutral class is under-represented relative to the emotion classes. The
+of windows classified correctly. On its own it misleads under class imbalance,
+because a classifier can score well by favouring frequent classes, and in SEED-VII
+the neutral class is under-represented relative to the emotion classes. The
 \textit{macro-averaged F1} score addresses this by computing the F1 score (the
 harmonic mean of precision and recall) separately for each class and averaging with
 equal weight, so that a rarely-seen or poorly-recognised class contributes as much
-as a common one. Reporting macro-F1 and per-class recall alongside accuracy
-therefore gives a faithful picture of whether performance is broad-based or
-concentrated on easy classes, and it is the reason those metrics accompany every
-result in Chapter~\ref{ch:results}.
+as a common one. Macro-F1 and per-class recall accompany accuracy throughout
+Chapter~\ref{ch:results} for that reason: together they show whether performance is
+broad-based or concentrated on the easy classes.
 

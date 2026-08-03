@@ -9,64 +9,55 @@
 \label{sec:intro-motivation}
 
 Affective computing aims to build systems that can recognise, interpret and
-respond to human emotion. Its applications include mental-health monitoring,
-adaptive education, and human--computer and human--robot interaction. Whatever the
-application, such a system is only as good as the emotion signal it consumes. The
-two most familiar sources of that signal, explicit self-report and facial
-expression, are convenient but limited. Self-report is intrusive, retrospective and
-easily biased by social expectation; facial cues can be suppressed or feigned, and
-in any case capture only what a person chooses to display. Physiological signals are
-harder to control at will, which is what makes them attractive. Electroencephalography
-(EEG) records cortical activity that correlates with affective state largely outside
-voluntary control, while eye-tracking captures oculomotor and pupillary responses
-that index attention and arousal. Because the two modalities are governed by partly
-different mechanisms, combining them is more informative than either alone, and
-multimodal EEG--eye emotion recognition has become an active research area
-\cite{zheng2019emotiometer}. This dissertation works in that multimodal setting, on
-the recent SEED-VII benchmark \cite{jiang2025seed7}.
+respond to human emotion, with applications in mental-health monitoring, adaptive
+education and human--robot interaction. Any such system is only as good as the
+emotion signal it consumes. The two most familiar sources of that signal are
+convenient but limited: self-report is intrusive, retrospective and easily biased
+by social expectation, while facial cues can be suppressed or feigned and in any
+case capture only what a person chooses to display. Physiological signals are
+harder to control at will. That is what makes them attractive.
+Electroencephalography (EEG) records cortical activity that correlates with
+affective state largely outside voluntary control, and eye-tracking captures
+oculomotor and pupillary responses that index attention and arousal. Because partly
+different mechanisms govern the two, combining them is more informative than either
+alone, and multimodal EEG--eye emotion recognition has become an active research
+area \cite{zheng2019emotiometer}. This dissertation works in that setting, on the
+recent SEED-VII benchmark \cite{jiang2025seed7}.
 
-The applications make the demand for reliability concrete. A system that tracks
-affective state passively and continuously could support the early detection of
-depressive or anxious episodes without relying on a patient's willingness or ability
-to self-report. Affect-aware interfaces could adapt to a user's frustration or
-engagement, and in safety-critical settings such as driving or industrial operation,
-detecting drowsiness, stress or cognitive overload in an operator could prevent
-accidents. Each of these uses depends on a trustworthy emotion signal, but only
-if the accuracy figures reported for such systems are themselves honest. That proviso
-is the starting point for this work.
+None of these applications can be trusted further than the accuracy figures that
+motivate them, which is where this work starts.
 
 \section{The Problem: Reproducibility and Data Leakage}
 \label{sec:intro-problem}
 
 Machine learning has confronted a growing reproducibility crisis, in which reported
-benchmark results frequently fail to survive independent, careful re-evaluation
+benchmark results frequently fail to survive independent re-evaluation
 \cite{kapoor2023leakage}.
-One common cause is \textit{data leakage}: information from the test set flows into
-training, which inflates measured performance while leaving the training procedure
-superficially unchanged \cite{kapoor2023leakage}.
-The problem is especially acute in neurophysiological machine learning, where the
-signals are temporally correlated and heavily preprocessed, so that an apparently
-innocuous choice of cross-validation split can place near-duplicate samples on both
-sides of the train/test boundary \cite{kapoor2023leakage}.
+\textit{Data leakage} is one common cause: information from the test set flows into
+training, which inflates measured performance even though the training procedure
+looks unchanged \cite{kapoor2023leakage}.
+Neurophysiological machine learning is especially exposed. Its signals are
+temporally correlated and heavily preprocessed, so an apparently innocuous choice of
+cross-validation split can place near-duplicate samples on both sides of the
+train/test boundary \cite{kapoor2023leakage}.
 
-Leakage is particularly hard to spot in physiological time-series: raw EEG signals
-are autocorrelated, and the standard temporal-smoothing pipeline makes windows from
-the same recording segment near-identical. A split that ignores this scatters
-near-duplicates across the train/test boundary, and the model earns an accuracy that
-looks like generalisation but is really memorisation. Because published work usually
-describes the split only briefly, this failure mode is easy to introduce by accident;
-a single well-documented counter-example can therefore be more useful than another
-incremental model \cite{kapoor2023leakage}.
+In physiological time-series the problem is particularly hard to see. Raw EEG is
+autocorrelated, and the standard temporal-smoothing pipeline makes windows from the
+same recording segment near-identical, so a split that ignores clip boundaries
+scatters near-duplicates across the train/test divide. The model then earns an
+accuracy that measures memorisation. Published work usually describes the split in a
+sentence or two, which makes the failure easy to introduce by accident, and that in
+turn makes one well-documented counter-example worth more than another incremental
+model \cite{kapoor2023leakage}.
 
-This dissertation examines one such case. On SEED-VII, the MAET model reports a
+This dissertation examines one such case. On SEED-VII, MAET reports a
 subject-dependent multimodal accuracy of \SI{71.28}{\percent} \cite{jiang2025seed7}.
-Reproducing that figure with an architecture copied line-for-line from the official
-implementation proved impossible under any careful evaluation protocol. Rather than
-record this as a replication failure and move on, the project turned the shortfall
-into a question about the number itself. A reported benchmark that cannot be
-reproduced honestly is either a puzzle to be solved or an artefact to be exposed, and
-in both cases the method's honest performance ceiling is worth more than the headline
-figure.
+An architecture copied line-for-line from the official implementation could not
+reproduce that figure under any careful evaluation protocol. Rather than record a
+replication failure and move on, the project turned the shortfall into a question
+about the number itself: what would have to be true of the evaluation for
+\SI{71.28}{\percent} to appear? Either way the answer is worth more than the
+headline figure, because it fixes where the method's honest ceiling actually sits.
 
 \section{Research Question and Hypothesis}
 \label{sec:intro-question}
@@ -79,12 +70,12 @@ reproducible under a leak-free evaluation protocol, and if it is not, what quant
 of evaluation leakage accounts for the discrepancy?}
 \end{quote}
 
-The accompanying hypothesis is that the gap between the honest and the reported
+The hypothesis behind it is that the gap between the honest and the reported
 accuracy is \textit{protocol-driven} rather than architecture- or capacity-driven.
-More precisely, the reported figure should be recoverable only when windows from the
-same video clip are allowed to fall on both sides of the cross-validation split. The
-linear-dynamical-system smoothing applied to the differential-entropy features makes
-adjacent within-clip windows near-duplicate vectors, so splitting at the window level
+Put precisely: the reported figure should be recoverable only when windows from the
+same video clip are allowed to fall on both sides of the cross-validation split.
+Linear-dynamical-system smoothing of the differential-entropy features turns
+adjacent within-clip windows into near-duplicate vectors, so a window-level split
 leaks the test labels through sample correlation. Two predictions follow. Under an
 honest protocol, neither a more faithful architecture nor a higher-capacity model
 should close the gap; and a controlled, measurable amount of within-clip leakage
@@ -97,12 +88,11 @@ The dissertation makes five contributions.
 
 \begin{enumerate}
     \item \textbf{A reproducibility critique.} The reported \SI{71.28}{\percent} is
-    shown to be a within-clip evaluation-leakage artefact. A five-phase investigation
-    isolates architecture, feature pipeline, hyperparameters and split granularity in
-    turn, and finds that the reported figure is reproduced almost exactly, to within
-    0.17 percentage points, only when a controlled degree of within-clip window
-    leakage is introduced at a block size of about 44 windows, on the edge of a sharp
-    accuracy cliff.
+    shown to be a within-clip evaluation-leakage artefact. Isolating architecture,
+    feature pipeline, hyperparameters and split granularity in turn, a five-phase
+    investigation recovers the reported figure to within 0.17 percentage points, but
+    only once a controlled degree of within-clip window leakage is introduced at a
+    block size of about 44 windows, on the edge of a sharp accuracy cliff.
 
     \item \textbf{An honest, leak-free baseline.} A corrected clip-level protocol
     establishes the true performance ceiling: a headline paper-faithful baseline of
@@ -115,28 +105,27 @@ The dissertation makes five contributions.
     mechanistically independent approaches, self-supervised masked-feature
     pretraining, a graph-convolutional model (DAMS-GCT), and an intensity-aware MAET
     variant, all remain null and converge in the same \SIrange{42}{48}{\percent}
-    region. This convergent null is a positive scientific finding rather than a set of
-    failures: the leaked accuracy cannot be recovered by modelling choices alone,
-    which redirects effort away from architectural tinkering on a saturated feature
-    set and towards the evaluation and data practices that actually govern reported
-    performance.
+    region. Read together these nulls are a finding, not three disappointments.
+    Modelling choices alone cannot recover the leaked accuracy, which argues for
+    spending effort on evaluation and data practices instead of on further
+    architectural work over a saturated feature set.
 
     \item \textbf{Cross-dataset external validation.} The leakage mechanism is
     validated on an independent dataset, MultiPhysio-HRC (44 participants, industrial
     human--robot-collaboration task, dry EEG without LDS smoothing from a different
     laboratory). Window-level splitting again inflates accuracy by \SI{13.81}{pp}
-    ($p = 1.15\times10^{-8}$, $d = 1.115$), confirming that the mechanism generalises
-    beyond SEED-VII's laboratory, feature pipeline and task domain. Critically, the
-    honest result on this dataset is a null (\SI{63.88}{\percent} against a
-    majority-class floor of \SI{61.56}{\percent}, $p = 0.448$), demonstrating that
-    evaluation leakage can manufacture an apparently strong classifier from a dataset
-    where the model has no genuine discriminative power.
+    ($p = 1.15\times10^{-8}$, $d = 1.115$), so the mechanism survives a change of
+    laboratory, feature pipeline and task domain. The honest result on this dataset
+    is a null: \SI{63.88}{\percent} against a majority-class floor of
+    \SI{61.56}{\percent}, $p = 0.448$. Evaluation leakage, in other words, can
+    manufacture an apparently strong classifier from a dataset on which the model has
+    no genuine discriminative power.
 
     \item \textbf{A reproducibility package.} A consolidated codebase with a single
     canonical evaluation path, pinned dependencies, fixed seeds and a documented
-    reproduction procedure makes the whole critique independently verifiable: a third
-    party can regenerate the honest numbers and re-observe the leakage effect. That
-    is the same standard the reproducibility argument of this thesis holds others to.
+    reproduction procedure makes the whole critique independently verifiable. A third
+    party can regenerate the honest numbers and re-observe the leakage effect, which
+    is the standard this thesis holds others to.
 \end{enumerate}
 
 \section{Report Structure}

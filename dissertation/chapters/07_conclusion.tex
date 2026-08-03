@@ -7,56 +7,54 @@
 
 This dissertation set out to reproduce a single published benchmark, MAET's
 \SI{71.28}{\percent} subject-dependent multimodal accuracy on SEED-VII
-\cite{jiang2025seed7}, and in failing to reproduce it honestly it uncovered why the
-figure cannot be reproduced at all. The MAET architecture was replicated faithfully,
-line-for-line with the official implementation, and a five-phase investigation
-established that the reported figure is not attainable under any leak-free evaluation
-protocol. Architecture, feature pipeline and hyperparameters were each ruled out as
-explanations for the gap, leaving evaluation leakage as the only mechanism large
-enough to account for it. The partial-leakage sweep then made the diagnosis
-quantitative: the reported number is reproduced almost exactly, to within
-0.17 percentage points, only by introducing within-clip window leakage at a block
-size of about 44 windows, a point on the edge of a near-vertical cliff where a small
-change in the split moves accuracy by more than twenty percentage points. The honest
-ceiling on these LDS-smoothed differential-entropy features is about
+\cite{jiang2025seed7}. Failing to reproduce it honestly is what uncovered why it
+cannot be reproduced at all. Replication was line-for-line with the official
+implementation, and a five-phase investigation established that the reported figure
+is not attainable under any leak-free evaluation protocol. Architecture,
+feature pipeline and hyperparameters were each ruled out, which left evaluation
+leakage as the only mechanism large enough to account for the gap. The partial-leakage
+sweep then made the diagnosis quantitative: the reported number comes back almost
+exactly, to within 0.17 percentage points, but only under within-clip window leakage
+at a block size of about 44 windows, on the edge of a near-vertical cliff where a
+small change in the split moves accuracy by more than twenty percentage points. On
+these LDS-smoothed differential-entropy features the honest ceiling is about
 \SIrange{53}{58}{\percent}, confirmed by per-class analysis.
 
-The sharpness of the leakage cliff is itself diagnostic. Accuracy falls by
-roughly twenty-three percentage points over a change of only a handful of windows in
-the split, which means the reported figure does not rest on a broad, stable plateau
-of defensible protocol choices but balances on a knife-edge. A figure
-that appears only at one narrow, undocumented degree of within-clip leakage, and that
-collapses under any stricter or looser grouping, behaves as an artefact does, not as
-a property of the model. The steepness is therefore not an incidental detail but part
-of the evidence: such a number is hard to reach by a principled protocol and easy to
-reach by an unstated one. This is why the thesis treats the \SI{71.28}{\percent} as
-most plausibly the trace of an inadvertent split choice rather than a reproducible
-capability, while attributing no impropriety to the original authors.
+That sharpness is itself diagnostic. Accuracy falls by roughly twenty-three
+percentage points over a change of only a handful of windows in the split, so the
+reported figure balances on a knife-edge rather than resting on a broad plateau of
+defensible protocol choices. A figure that appears at one narrow, undocumented degree
+of within-clip leakage and collapses under any stricter or looser grouping behaves
+the way artefacts behave, not the way model properties do. Such a number is hard to
+reach by a principled protocol and easy to reach by an unstated one, which is why the
+thesis treats the \SI{71.28}{\percent} as most plausibly the trace of an inadvertent
+split choice rather than a reproducible capability. No impropriety is attributed to
+the original authors.
 
-The leakage-robustness study then showed that this ceiling cannot be raised by better
-modelling. Three mechanistically independent methods, self-supervised masked-feature
-pretraining, a graph-convolutional model, and an intensity-aware variant, all
-remained null under the honest protocol, converging in the same narrow region well
-below the baseline. The central claim of this work is therefore a negative one: a carefully
-established null, triangulated from independent directions and paired with a
-quantified leakage--accuracy curve, is stronger evidence than an
-unreplicated positive result. The reported \SI{71.28}{\percent} reflects evaluation
-leakage rather than attainable performance, and the honest number is the one the
-field should carry forward.
+Better modelling cannot raise that ceiling either, as the leakage-robustness study
+went on to show. Three mechanistically independent methods, self-supervised
+masked-feature pretraining, a graph-convolutional model, and an intensity-aware
+variant, all remained null under the honest protocol, converging in the same narrow
+region well below the baseline. So what this work claims, centrally, is a negative: a
+carefully established null, triangulated from independent directions and paired with a
+quantified leakage--accuracy curve, is stronger evidence than an unreplicated positive
+result. The reported \SI{71.28}{\percent} reflects evaluation leakage rather than
+attainable performance, and the honest number is the one the field should carry
+forward.
 
 \section{Lessons Learned}
 \label{sec:conc-lessons}
 
-The most important methodological lesson is that the evaluation protocol matters more
-than the model architecture. Throughout the investigation, protocol choices moved
-accuracy by tens of percentage points while architectural changes moved it by
-fractions of one; the most consequential decision in the whole project was the
-granularity at which cross-validation folds were split. A related lesson concerns
-temporally correlated features in cross-validation: when a preprocessing step such as
-linear-dynamical-system smoothing couples adjacent samples, those samples are no
-longer independent, and splitting them at the wrong granularity silently leaks the
-test labels. This hazard extends well beyond the present dataset to any smoothed
-physiological benchmark.
+Evaluation protocol matters more than model architecture. That is the single most
+important methodological lesson here, and the numbers are lopsided enough to make the
+point on their own: protocol choices moved accuracy by tens of percentage points
+across the investigation, architectural changes by fractions of one, and the most
+consequential decision in the whole project turned out to be the granularity at which
+cross-validation folds were split. A related lesson concerns temporally correlated
+features. When a preprocessing step such as linear-dynamical-system smoothing couples
+adjacent samples, those samples are no longer independent, and splitting them at the
+wrong granularity silently leaks the test labels. That hazard extends well beyond the
+present dataset to any smoothed physiological benchmark.
 
 A further lesson is the value of reporting more than one honest number. Presenting
 both the paper-faithful baseline and the fully train/test-isolated footnote made
@@ -74,36 +72,20 @@ producing results others can reproduce.
 \section{Future Work}
 \label{sec:conc-future}
 
-Several directions would extend the work. The most immediate is an honest
-cross-subject evaluation using leave-one-subject-out cross-validation, which measures
-the harder and more deployment-relevant generalisation setting that the
-subject-dependent protocol does not capture. A second direction is to extend the
-leakage audit to other members of the SEED family, which share SEED-VII's
-LDS-smoothed DE representation, to test whether the cliff shape is a reliable
-signature of temporal smoothing beyond the inflation effect already shown to
-generalise (Section~\ref{sec:res-external}). A third is to revisit raw-signal foundation models once raw EEG becomes
-available, to see whether representations learned from the raw signal recover
-any of the honest headroom. A
-fourth is richer eye--EEG fusion, which deserves attention because the eye features
-are not subjected to the same temporal smoothing and may therefore be less exposed to
-within-clip leakage, making them a promising and comparatively under-exploited
-modality. Finally, the external validation of Section~\ref{sec:res-external} should
-be extended to an unsmoothed dataset on which the honest protocol yields genuine
-signal. On MultiPhysio-HRC the honest result sat at the majority-class floor, so the
-\SI{13.81}{pp} inflation measured there is an inflation from a null; establishing
-that the same effect holds when there is a real baseline to inflate would complete
-the argument.
+Most immediate is an honest cross-subject evaluation using leave-one-subject-out
+cross-validation, which measures the harder and more deployment-relevant
+generalisation setting that the subject-dependent protocol does not capture. A second is to widen the leakage audit to other members of the SEED
+family, which share SEED-VII's LDS-smoothed DE representation, and so to test whether
+the cliff shape is a reliable signature of temporal smoothing beyond the inflation
+effect already shown to generalise (Section~\ref{sec:res-external}). A third is to
+revisit raw-signal foundation models once raw EEG becomes available, and see whether
+representations learned from the raw signal recover any of the honest headroom.
+Richer eye--EEG fusion is a fourth. Eye features never pass through the temporal
+smoother and may therefore be less exposed to within-clip leakage, which makes them a
+promising and comparatively under-exploited modality.
 
-Two further directions would broaden the impact of the methodological contribution
-itself. The first is to package the leakage audit, the partial-leakage block-size
-sweep that traces accuracy against the degree of within-clip leakage, as a reusable
-diagnostic that other researchers can run on their own benchmarks. As a small,
-protocol-agnostic tool, it would let a practitioner check whether a reported accuracy
-sits on a stable plateau or on a cliff edge, turning the one-off analysis of this
-thesis into a general instrument for detecting sample-correlation leakage in smoothed
-physiological data. The second is a systematic, honest re-benchmarking of the graph
-and self-supervised methods whose published gains this work suggests may be
-leakage-inflated. Re-evaluating them under the corrected clip-level protocol, across
-the SEED family, would establish how much of their reported advantage survives an
-honest evaluation, a question of direct consequence for a subfield that has largely
-measured progress under protocols vulnerable to the leakage documented here.
+One gap is worth closing before the others. External validation needs repeating on
+an unsmoothed dataset where the honest protocol yields genuine signal, because on
+MultiPhysio-HRC the honest result sat at the majority-class floor, making the
+\SI{13.81}{pp} an inflation from a null. Establishing the same effect against a real
+baseline would complete the argument.

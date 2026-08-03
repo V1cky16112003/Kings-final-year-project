@@ -22,7 +22,11 @@ local_runs/
 *.ckpt
 
 # Data
-data/
+# Leading slash anchors this to the repo root, so it ignores the raw-dataset
+# drop point only. Without it, git matches any directory named "data" at any
+# depth and silently swallows src/data/ (loader source) and
+# experiments/maet_repro_ablation/data/ (result JSONs behind the figures).
+/data/
 *.mat
 *.csv
 *.h5

@@ -1,0 +1,25 @@
+--extra-index-url https://download.pytorch.org/whl/cu118
+
+# Core Deep Learning (Optimised for KCL HPC CUDA 11.8)
+torch
+torchvision
+torchaudio
+
+# Data processing and math
+numpy
+pandas
+scipy
+scikit-learn
+
+# Visualisation and utilities
+matplotlib
+tqdm
+pyyaml
+openpyxl
+
+# Data-specific libraries
+mne
+timm                 # Required for MAET: DropPath, trunc_normal_
+
+# Optional: For remote notebooks to the HPC
+jupyterlab
