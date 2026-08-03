@@ -1,34 +1,38 @@
-"""Monte Carlo Dropout inference for calibrated confidence estimates.
-
-Works with any model whose forward() accepts eeg/eye tensors and returns a
-dict containing "logits" (MAET's build_maet() models and DAMS-GCT's
-DAMSGCTAdapter both satisfy this).
-"""
+# Monte Carlo dropout inference, for calibrated confidence estimates.
+#
+# Works with any model whose forward() takes eeg/eye tensors and returns a dict
+# containing "logits". Both the build_maet() MAET models and DAMS-GCT's
+# DAMSGCTAdapter satisfy that.
 
 import torch
 import torch.nn.functional as F
 
 
 def predict_with_uncertainty(model, eeg, eye, n_samples=30, forward_kwargs=None):
-    """Run stochastic forward passes with dropout active and summarize uncertainty.
-
-    Args:
-        model: nn.Module with forward(eeg=..., eye=..., **forward_kwargs) -> {"logits": ...}
-        eeg: (B, eeg_dim) tensor
-        eye: (B, eye_dim) tensor
-        n_samples: number of stochastic forward passes
-        forward_kwargs: extra kwargs passed to model.forward (e.g. alpha_=0 for MAET)
-
-    Returns:
-        dict with:
-            predicted_class: (B,) long tensor, argmax of mean_probs
-            mean_probs: (B, C) tensor, MC-averaged class probabilities
-            confidence: (B,) tensor, max(mean_probs) per sample
-            predictive_entropy: (B,) tensor, entropy of mean_probs (total uncertainty)
-            epistemic_uncertainty: (B,) tensor, predictive_entropy minus mean per-sample
-                entropy (mutual information between prediction and model posterior)
-            all_sample_probs: (n_samples, B, C) tensor, raw per-pass softmax probs
-    """
+    # Run repeated stochastic forward passes with dropout left active, then
+    # summarise the spread as uncertainty.
+    #
+    # Args:
+    #     model: nn.Module whose forward(eeg=..., eye=..., **forward_kwargs)
+    #            returns {"logits": ...}
+    #     eeg: (B, eeg_dim) tensor
+    #     eye: (B, eye_dim) tensor
+    #     n_samples: how many stochastic passes to run
+    #     forward_kwargs: extra kwargs handed to model.forward, e.g. alpha_=0
+    #                     for MAET
+    #
+    # The returned dict holds:
+    #     predicted_class:       (B,) long, argmax of mean_probs
+    #     mean_probs:            (B, C), the MC-averaged class probabilities
+    #     confidence:            (B,), max(mean_probs) per sample
+    #     predictive_entropy:    (B,), entropy of mean_probs, i.e. total
+    #                            uncertainty
+    #     epistemic_uncertainty: (B,), predictive_entropy minus the mean
+    #                            per-sample entropy. This is the mutual
+    #                            information between the prediction and the
+    #                            model posterior.
+    #     all_sample_probs:      (n_samples, B, C), the raw per-pass softmax
+    #                            probabilities
     if forward_kwargs is None:
         forward_kwargs = {}
 

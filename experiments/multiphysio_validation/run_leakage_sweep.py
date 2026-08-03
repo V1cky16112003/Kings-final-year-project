@@ -1,53 +1,52 @@
 #!/usr/bin/env python3
-"""
-run_leakage_sweep.py — does the SEED-VII leakage cliff reproduce elsewhere?
-===========================================================================
-External validation of the central dissertation finding. On SEED-VII, splitting
-CV folds at sub-clip granularity inflates MAET's accuracy from ~53% (honest,
-clip-level) to 100% (window-level), with the paper's reported 71.28% falling at
-block_size ~= 44. That result currently rests on a single dataset.
-
-This script runs the same block-size sweep on MultiPhysio-HRC, which shares no
-lab, no hardware, no elicitation paradigm, and — critically — **no LDS
-smoothing** with SEED-VII.
-
-Interpreting the outcome
-------------------------
-SEED-VII's cliff is driven by LDS temporal smoothing making adjacent windows
-near-duplicates. MultiPhysio's features are unsmoothed PSD + entropy, so:
-
-  * A comparable cliff  => leakage is intrinsic to within-trial windowing, and
-                           the SEED-VII result generalises. Strongest outcome.
-  * A shallower cliff   => LDS smoothing is an *amplifier* of a leakage effect
-                           that exists regardless. Also a real result, and it
-                           sharpens the SEED-VII claim rather than weakening it.
-  * No cliff at all     => the mechanism is specific to smoothed features. Still
-                           publishable, and a genuine limit on the claim.
-
-None of these is a failure. The results section should be written to accept
-whichever occurs.
-
-Why not just call run_partial_leakage.run_block_level?
-------------------------------------------------------
-`build_block_ids` — the function that actually defines the leakage — is imported
-verbatim from that module, so the split semantics are provably identical. The
-surrounding loop is reimplemented here only because it must additionally record
-macro-F1: MultiPhysio's binary STAI target has a ~61.6% majority-class floor, so
-raw accuracy would flatter a null result. `run_block_level` records accuracy
-only and hardcodes SEED-VII's 71.28% target.
-
-Usage
------
-  # Smoke test: 3 participants, endpoints only, 3 epochs
-  python experiments/multiphysio_validation/run_leakage_sweep.py \
-      --subject 1002,1003,1004 --block-sizes 1,clip --epochs 3 \
-      --output-dir runs/mp_smoke
-
-  # Full sweep
-  python experiments/multiphysio_validation/run_leakage_sweep.py \
-      --block-sizes 1,2,4,8,16,32,clip \
-      --output-dir runs/mp_leakage
-"""
+# Does the SEED-VII leakage cliff reproduce elsewhere?
+#
+# External validation of the central dissertation finding. On SEED-VII,
+# splitting CV folds at sub-clip granularity inflates MAET's accuracy from
+# around 53% (honest, clip-level) up to 100% (window-level), with the paper's
+# reported 71.28% landing at a block_size of roughly 44. That currently rests
+# on one dataset.
+#
+# This script runs the same block-size sweep on MultiPhysio-HRC, which shares
+# no lab, no hardware, no elicitation paradigm, and most importantly no LDS
+# smoothing with SEED-VII.
+#
+# Interpreting the outcome
+# ------------------------
+# SEED-VII's cliff comes from LDS temporal smoothing making adjacent windows
+# near-duplicates. MultiPhysio's features are unsmoothed PSD and entropy, so:
+#
+#   A comparable cliff  means leakage is intrinsic to within-trial windowing
+#                       and the SEED-VII result generalises. Strongest outcome.
+#   A shallower cliff   means LDS smoothing amplifies a leakage effect that is
+#                       there regardless. Also a real result, and it sharpens
+#                       the SEED-VII claim rather than weakening it.
+#   No cliff at all     means the mechanism is specific to smoothed features.
+#                       Still publishable, and a genuine limit on the claim.
+#
+# None of those is a failure, and the results section should be written to
+# accept whichever one turns up.
+#
+# Why not just call run_partial_leakage.run_block_level?
+# ------------------------------------------------------
+# build_block_ids, the function that actually defines the leakage, is imported
+# verbatim from that module, so the split semantics are provably identical. The
+# surrounding loop is reimplemented here for one reason only: it has to record
+# macro-F1 as well. MultiPhysio's binary STAI target has a majority-class floor
+# around 61.6%, so raw accuracy would flatter a null result. run_block_level
+# records accuracy alone and hardcodes SEED-VII's 71.28% target.
+#
+# Usage
+# -----
+#   # Smoke test: 3 participants, endpoints only, 3 epochs
+#   python experiments/multiphysio_validation/run_leakage_sweep.py \
+#       --subject 1002,1003,1004 --block-sizes 1,clip --epochs 3 \
+#       --output-dir runs/mp_smoke
+#
+#   # Full sweep
+#   python experiments/multiphysio_validation/run_leakage_sweep.py \
+#       --block-sizes 1,2,4,8,16,32,clip \
+#       --output-dir runs/mp_leakage
 
 import argparse
 import json
@@ -67,7 +66,7 @@ if _REPO_ROOT not in sys.path:
 
 from train_maet import NUM_FOLDS, select_subjects, train_one_fold, zscore_fit  # noqa: E402
 from experiments.maet_repro_ablation.run_ablation import build_model, resolve_device  # noqa: E402
-# The leakage definition itself — imported, never copied, so MultiPhysio and
+# The leakage definition itself, imported, never copied, so MultiPhysio and
 # SEED-VII provably use the same block construction.
 from experiments.maet_repro_ablation.run_partial_leakage import (  # noqa: E402
     block_tag,
@@ -99,21 +98,21 @@ SEED_VII_REFERENCE = {
 
 
 def run_block_level_mp(subjects, config, device, variant, seed, block_size, out_dir):
-    """4-fold CV per participant with folds assigned over BLOCKS of `block_size`
-    consecutive windows within a trial.
-
-    Mirrors run_partial_leakage.run_block_level, with two differences:
-      * macro-F1 is recorded alongside accuracy (imbalanced binary target)
-      * no SEED-VII target accuracy is baked in
-
-    Normalisation and training follow the paper_like protocol used for the
-    SEED-VII sweep: global per-participant z-score fit before the split, fixed
-    epochs, no validation split, no early stopping. Holding this constant is
-    what makes the two curves comparable.
-
-    Resumable: per-participant intermediates are written after each participant,
-    so a preempted interruptible_gpu slot only loses the participant in flight.
-    """
+    # 4-fold CV per participant, folds assigned over BLOCKS of `block_size`
+    # consecutive windows within a trial.
+    #
+    # Mirrors run_partial_leakage.run_block_level, with two differences: it also
+    # records macro-F1, since the binary target is imbalanced, and it bakes in
+    # no SEED-VII target accuracy.
+    #
+    # Normalisation and training follow the same paper_like protocol as the
+    # SEED-VII sweep: global per-participant z-score fit before the split,
+    # fixed epochs, no validation split, no early stopping. Holding all that
+    # constant is what makes the two curves comparable in the first place.
+    #
+    # Resumable: per-participant intermediates get written as each participant
+    # finishes, so a preempted interruptible_gpu slot only loses whichever
+    # participant was in flight.
     os.makedirs(out_dir, exist_ok=True)
     subj_dir = os.path.join(out_dir, "subjects")
     os.makedirs(subj_dir, exist_ok=True)

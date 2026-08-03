@@ -1,18 +1,17 @@
-"""
-Transformer Block Components
-=============================
-Exact replication from the official MAET GitHub repository:
-    https://github.com/935963004/MAET
-
-Includes:
-  - Mlp: Standard 2-layer MLP with GELU
-  - Attention: Custom multi-head self-attention with separate q/v bias (BEiT style)
-  - Block: Unified adaptive + mixture transformer block with:
-      - Layer scale (gamma_1, gamma_2)
-      - DropPath (stochastic depth)
-      - Separate modality-specific FFN experts (mlp_text=EEG-FFN, mlp_imag=Eye-FFN)
-      - Optional shared Mix-FFN (mlp_vl) when with_mixffn=True
-"""
+# The transformer block components.
+#
+# Replicated from the official MAET repository at
+# https://github.com/935963004/MAET.
+#
+# Three things live here:
+#   Mlp        a standard 2-layer MLP with GELU
+#   Attention  multi-head self-attention with separate q/v bias, BEiT style
+#   Block      the unified adaptive-plus-mixture transformer block
+#
+# Block carries layer scale (gamma_1, gamma_2), DropPath for stochastic depth,
+# and separate modality-specific FFN experts, where mlp_text is the EEG FFN and
+# mlp_imag the eye FFN. When with_mixffn=True it also gets a shared Mix-FFN,
+# mlp_vl.
 
 import torch
 import torch.nn as nn

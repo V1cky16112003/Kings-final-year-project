@@ -71,7 +71,7 @@ collected at SUPSI during industrial human--robot collaboration. It was selected
 because it shares no relevant property with SEED-VII: a different laboratory, a
 12-channel \textit{dry} Bitbrain Diadem headset rather than a 62-channel wet
 NeuroScan system, stress and workload induction through cognitive and
-manipulation tasks rather than film clips, and---most importantly---features
+manipulation tasks rather than film clips, and, most importantly, features
 that are \textit{not} LDS-smoothed. Since LDS smoothing is the mechanism
 hypothesised to drive the SEED-VII cliff, its absence here makes the comparison
 diagnostic rather than merely confirmatory.
@@ -79,7 +79,7 @@ diagnostic rather than merely confirmatory.
 The published feature table provides 88 EEG descriptors per five-second window
 (12 channels $\times$ five band powers, sample entropy and differential entropy,
 plus four hemispheric ratios), indexed by participant, task, repetition and
-window. A trial---the analogue of a SEED-VII clip---is one
+window. A trial (the analogue of a SEED-VII clip) is one
 (participant, task, repetition) triple, and the window index within it supplies
 the temporal ordering that the block construction requires. Labels are the
 post-task questionnaires; STAI-Y1 state anxiety is used as the target,
@@ -277,28 +277,28 @@ verdict each phase returned; the phases are described individually below.
     \label{fig:five-phases}
 \end{figure}
 
-\paragraph{Phase 1 --- architecture $\times$ protocol ablation.}
+\paragraph{Phase 1: architecture $\times$ protocol ablation.}
 A $2 \times 2$ matrix crossed two model variants (\{official, paper-equation\})
 with two protocols (\{clean, paper-like\}) over all 20 subjects, to separate the gap
 into an architecture component and a protocol component so that neither could later
 be conflated with leakage.
 
-\paragraph{Phase 2 --- feature-pipeline audit.}
+\paragraph{Phase 2: feature-pipeline audit.}
 The DE-feature loading, window counts, fold sizes and clip-label distribution were
 verified against the source description (four-second Hanning-windowed short-time
 Fourier transform, five bands, 310 dimensions, LDS-smoothed). This phase produced
 no new model but confirmed that the feature pipeline was faithful and therefore not
 the source of the gap.
 
-\paragraph{Phase 3 --- hyperparameter sweep.}
-The paper's exact 18-configuration grid --- learning rate
+\paragraph{Phase 3: hyperparameter sweep.}
+The paper's exact 18-configuration grid (learning rate
 $\in \{3\times10^{-5}, 1\times10^{-4}, 3\times10^{-4}\}$, weight decay
 $\in \{1\times10^{-4}, 1\times10^{-2}, 1\times10^{-1}\}$, and embedding dimension
-$\in \{32, 64\}$ --- was searched using the validation fold only, so that the test
+$\in \{32, 64\}$) was searched using the validation fold only, so that the test
 fold remained untouched. The winning configuration was then confirmed on all 20
 subjects.
 
-\paragraph{Phase 4 --- window-level split.}
+\paragraph{Phase 4: window-level split.}
 To test the leakage hypothesis directly, the four-fold split was performed at
 \textit{individual-window} granularity using stratified $k$-fold partitioning
 \cite{pedregosa2011scikit},
@@ -306,7 +306,7 @@ ignoring clip identity entirely. Because LDS smoothing makes windows from the
 same clip near-duplicate vectors, this scatters near-duplicates across the
 train/test boundary.
 
-\paragraph{Phase 5 --- partial-leakage block-size sweep.}
+\paragraph{Phase 5: partial-leakage block-size sweep.}
 Phase~4 represents the extreme of maximal leakage. To quantify the \textit{degree}
 of leakage that reproduces the published number, a continuous leakage parameter was
 introduced. Within each clip, the ordered windows are grouped into contiguous

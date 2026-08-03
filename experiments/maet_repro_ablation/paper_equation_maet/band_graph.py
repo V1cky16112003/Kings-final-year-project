@@ -1,24 +1,26 @@
-"""
-Band-Graph Tokenizer (Feature C)
-=================================
-A per-frequency-band spatial GNN that replaces the flat
-MultiViewEmbedding EEG tokenizer in PaperEquationMAET.
-
-SEED-VII DE features are band-major: eeg_dim=310 = 5 bands × 62 channels,
-i.e. eeg.view(B, 5, 62) → (B, band, channel) (see band_attention.py).
-
-Architecture per band k (k = δ/θ/α/β/γ):
-  1. Lift scalar DE value: Linear(1 → gcn_hidden)    → (B, 62, gcn_hidden)
-  2. Two-layer GCN with normalised (62,62) adjacency
-  3. SpatialAttention pool over 62 channels           → (B, gcn_hidden)
-  4. Project: Linear(gcn_hidden → embed_dim)          → (B, embed_dim)
-Stack 5 bands → (B, 5, embed_dim), mapping 1-to-1 onto MAET's 5 view-tokens.
-Nothing downstream changes (eeg_seq_len = num_views = 5 is preserved).
-
-Adjacency: nn.Parameter shape (5, 62, 62), each band initialised from an
-electrode-distance Gaussian spatial prior built from channel_62_pos.locs.
-Falls back to (identity + 0.1·randn) when locs file is absent.
-"""
+# Band-graph tokenizer, feature C in the ablation.
+#
+# A per-frequency-band spatial GNN standing in for the flat MultiViewEmbedding
+# EEG tokenizer inside PaperEquationMAET.
+#
+# The SEED-VII DE features are band-major: eeg_dim=310 is 5 bands by 62
+# channels, so eeg.view(B, 5, 62) gives (B, band, channel). See
+# band_attention.py for the same reshape.
+#
+# For each band k (delta, theta, alpha, beta, gamma):
+#   1. lift the scalar DE value, Linear(1 -> gcn_hidden), (B, 62, gcn_hidden)
+#   2. two-layer GCN over a normalised (62, 62) adjacency
+#   3. SpatialAttention pool across the 62 channels, (B, gcn_hidden)
+#   4. project down, Linear(gcn_hidden -> embed_dim), (B, embed_dim)
+#
+# Stacking the 5 bands gives (B, 5, embed_dim), which maps one-to-one onto
+# MAET's 5 view-tokens. That is the whole reason for the shape: eeg_seq_len and
+# num_views both stay at 5, so nothing downstream needs touching.
+#
+# The adjacency is an nn.Parameter of shape (5, 62, 62). Each band starts from
+# a Gaussian spatial prior over electrode distances, built from
+# channel_62_pos.locs. If that file is missing it falls back to
+# identity + 0.1·randn.
 
 import math
 import os
@@ -32,11 +34,10 @@ from src.models.graph_encoder import GraphConvLayer, SpatialAttention
 
 
 def parse_channel_locs(locs_path: str) -> dict:
-    """Parse an EEGLAB .locs file and return {name: (x, y)} 2-D scalp coords.
-
-    Format: index  angle_deg  radius  name  (whitespace-separated, one channel per line)
-    Cartesian conversion: x = r·cos(θ), y = r·sin(θ), θ in radians.
-    """
+    # Parse an EEGLAB .locs file into {name: (x, y)} 2-D scalp coordinates.
+    #
+    # Each line is whitespace-separated: index, angle_deg, radius, name.
+    # Converting to Cartesian: x = r·cos(θ), y = r·sin(θ), with θ in radians.
     coords = {}
     with open(locs_path) as f:
         for line in f:
@@ -60,11 +61,10 @@ def spatial_prior_adjacency(
     locs_dict: Optional[dict],
     sigma: float = 0.15,
 ) -> torch.Tensor:
-    """Gaussian adjacency A_ij = exp(-||p_i - p_j||² / (2σ²)) from electrode positions.
-
-    Falls back to eye + 0.1·randn if positions are unavailable (same init as
-    DynamicGraphEncoder in graph_encoder.py:136).
-    """
+    # Gaussian adjacency A_ij = exp(-||p_i - p_j||² / (2σ²)) from the electrode
+    # positions. If the positions are not available it falls back to
+    # eye + 0.1·randn, the same init DynamicGraphEncoder uses over in
+    # graph_encoder.py:136.
     if locs_dict is not None and channel_names is not None:
         positions = []
         for name in channel_names:
@@ -83,11 +83,11 @@ def spatial_prior_adjacency(
 
 
 def normalise_adjacency(adj: torch.Tensor) -> torch.Tensor:
-    """Symmetric D^{-1/2} A D^{-1/2} normalisation.
-
-    Replicates DynamicGraphEncoder._get_normalised_adjacency (graph_encoder.py:173-185):
-    symmetrize → ReLU → add self-loops → degree-normalise.
-    """
+    # Symmetric D^{-1/2} A D^{-1/2} normalisation.
+    #
+    # Same steps as DynamicGraphEncoder._get_normalised_adjacency over in
+    # graph_encoder.py:173-185: symmetrise, ReLU, add self-loops, then
+    # degree-normalise.
     adj = (adj + adj.t()) / 2
     adj = F.relu(adj)
     adj = adj + torch.eye(adj.size(0), device=adj.device)
@@ -98,7 +98,7 @@ def normalise_adjacency(adj: torch.Tensor) -> torch.Tensor:
 
 
 class _BandGCN(nn.Module):
-    """Two-layer GCN + residual for one frequency band."""
+    # Two-layer GCN with a residual, for a single frequency band.
 
     def __init__(self, gcn_hidden: int):
         super().__init__()
@@ -109,19 +109,18 @@ class _BandGCN(nn.Module):
         self.act = nn.GELU()
 
     def forward(self, x: torch.Tensor, adj: torch.Tensor) -> torch.Tensor:
-        """x: (B, num_channels, gcn_hidden); adj: (num_channels, num_channels)."""
+        # x is (B, num_channels, gcn_hidden), adj is (num_channels, num_channels).
         h = self.act(self.norm1(self.gcn1(x, adj)))
         h = self.act(self.norm2(self.gcn2(h, adj))) + h  # residual
         return h
 
 
 class BandGraphTokenizer(nn.Module):
-    """Per-band spatial GNN producing (B, num_bands, embed_dim) EEG view-tokens.
-
-    Drop-in replacement for PaperMultiViewEmbedding on the EEG branch.
-    Output shape (B, 5, embed_dim) matches eeg_seq_len = num_views = 5, so
-    CLS/pos/type/fusion downstream are unchanged.
-    """
+    # Per-band spatial GNN that emits (B, num_bands, embed_dim) EEG view-tokens.
+    #
+    # Drops straight in where PaperMultiViewEmbedding sits on the EEG branch.
+    # The (B, 5, embed_dim) output matches eeg_seq_len = num_views = 5, which
+    # leaves the CLS, positional, type and fusion machinery downstream alone.
 
     def __init__(
         self,
@@ -151,12 +150,8 @@ class BandGraphTokenizer(nn.Module):
         self.adjacency = nn.Parameter(adj_init)  # (num_bands, num_channels, num_channels)
 
     def forward(self, eeg: torch.Tensor) -> torch.Tensor:
-        """
-        Args:
-            eeg: (B, 310) band-major DE features
-        Returns:
-            tokens: (B, num_bands, embed_dim)
-        """
+        # eeg is (B, 310), band-major DE features.
+        # Returns tokens of shape (B, num_bands, embed_dim).
         B = eeg.size(0)
         # band-major reshape then permute: (B,5,62) → (B,62,5)
         x = eeg.view(B, self.num_bands, self.num_channels).permute(0, 2, 1)

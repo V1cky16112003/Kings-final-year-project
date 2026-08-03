@@ -1,6 +1,4 @@
-"""
-Physiological + EEG Feature Extraction modules.
-"""
+# Feature extraction for the physiological signals and for EEG.
 
 import logging
 from typing import Dict
@@ -12,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 
 class PhysiologicalFeatureExtractor:
-    """Time/frequency domain features for peripheral signals."""
+    # Time and frequency domain features for the peripheral signals.
 
     def __init__(self, sampling_rate=128):
         self.sampling_rate = sampling_rate
@@ -45,7 +43,7 @@ class PhysiologicalFeatureExtractor:
 
 
 class EEGFeatureExtractor:
-    """Band power, differential entropy, asymmetry for EEG."""
+    # Band power, differential entropy and asymmetry, for EEG.
 
     BANDS = {"delta": (0.5, 4), "theta": (4, 8), "alpha": (8, 13),
              "beta": (13, 30), "gamma": (30, 45)}
@@ -67,7 +65,7 @@ class EEGFeatureExtractor:
             return 0.0
 
     def extract_node_features(self, multi_ch_data):
-        """Extract DE features per channel → (num_channels, 5) for GCN input."""
+        # DE features per channel, (num_channels, 5), shaped for the GCN input.
         n_ch = multi_ch_data.shape[0]
         features = np.zeros((n_ch, len(self.BANDS)), dtype=np.float32)
         for ch in range(n_ch):

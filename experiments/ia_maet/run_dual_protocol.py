@@ -1,7 +1,9 @@
-"""Run one IA-MAET variant under BOTH protocols and report the inflation delta.
-honest = clip-level folds, train-only z-score, val early stopping
-leaky  = block_size=44 folds over blocks, global per-subject z-score, fixed epochs
-"""
+# Run one IA-MAET variant under both protocols and report the inflation delta
+# between them.
+#
+# honest = clip-level folds, train-only z-score, early stopping on val
+# leaky   = block_size=44 folds over blocks, global per-subject z-score,
+#           fixed epochs
 import argparse, json, logging, os, sys
 import numpy as np, torch, yaml
 from sklearn.model_selection import StratifiedKFold

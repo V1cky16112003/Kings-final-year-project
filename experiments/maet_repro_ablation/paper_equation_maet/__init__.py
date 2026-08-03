@@ -1,4 +1,5 @@
-"""Paper-equation MAET variant (reproducibility ablation, condition 3 & 4)."""
+# The paper-equation MAET variant, used by conditions 3 and 4 of the
+# reproducibility ablation.
 from experiments.maet_repro_ablation.paper_equation_maet.model import (
     PaperEquationMAET,
     build_paper_equation_maet,

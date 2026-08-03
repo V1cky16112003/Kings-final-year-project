@@ -1,13 +1,12 @@
-"""Local, GPU-free tests for Feature A: the temporal-delta augmentation variant.
-
-Covers:
-    - compute_temporal_delta returns shape (N, 2*D) and concatenates correctly.
-    - The first window of every block has delta = 0 (boundary reset).
-    - Delta values are correct for a known input.
-    - build_model(config, "temporal_delta") accepts 620-dim EEG and runs a
-      forward pass returning {"logits", "probs"} of shape (B, 7).
-    - build_model does NOT mutate the caller's config dict (deepcopy verified).
-"""
+# Local, GPU-free tests for feature A, the temporal-delta augmentation variant.
+#
+# Covers:
+#     compute_temporal_delta returns (N, 2*D) and concatenates in the right order.
+#     The first window of every block has delta = 0, the boundary reset.
+#     The delta values come out correct for a known input.
+#     build_model(config, "temporal_delta") takes 620-dim EEG and gets through a
+#     forward pass, returning {"logits", "probs"} of shape (B, 7).
+#     build_model leaves the caller's config dict alone, verified via deepcopy.
 
 import copy
 
@@ -94,5 +93,5 @@ def test_build_model_temporal_delta_does_not_mutate_caller_config():
 
     _ = build_model(config, "temporal_delta")
 
-    # The caller's config must be unchanged — build_model deepcopies internally.
+    # The caller's config must be unchanged, build_model deepcopies internally.
     assert config["model"]["eeg_dim"] == original_dim

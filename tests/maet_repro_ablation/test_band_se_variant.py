@@ -1,12 +1,12 @@
-"""Local, GPU-free tests for Feature B: the band-channel SE gate variant.
-
-Covers:
-    - BandChannelSEGate is (near-)identity at init and preserves shape.
-    - build_model(config, "band_se") constructs and runs a forward pass.
-    - band_se logits differ from paper_equation logits only via the gate
-      (both use the same random init modulo the gate's own near-identity
-      init), i.e. the wiring is load-bearing, not a silent no-op forever.
-"""
+# Local, GPU-free tests for feature B, the band-channel SE gate variant.
+#
+# Covers:
+#     BandChannelSEGate is near-identity at init and keeps the shape.
+#     build_model(config, "band_se") constructs and gets through a forward pass.
+#     band_se logits differ from paper_equation logits only through the gate.
+#     Both start from the same random init, modulo the gate's own near-identity
+#     init, so this is what confirms the wiring is load-bearing rather than a
+#     no-op that silently stays a no-op forever.
 
 import copy
 

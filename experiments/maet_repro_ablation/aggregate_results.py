@@ -1,17 +1,14 @@
 #!/usr/bin/env python3
-"""
-aggregate_results.py — summarise the MAET reproducibility ablation
-==================================================================
-Reads the four `results.json` files written by run_ablation.py and prints:
-  - mean accuracy and std accuracy per condition
-  - per-subject accuracy table (rows = subjects, cols = conditions)
-  - a 2x2 model x protocol comparison table
-  - a diagnosis: is the 71.28% gap due to architecture, protocol, both, or
-    neither?
-
-Standalone:
-  python experiments/maet_repro_ablation/aggregate_results.py runs/maet_ablation_matrix_<JOBID>
-"""
+# Summarise the MAET reproducibility ablation.
+#
+# Reads the four results.json files run_ablation.py writes, then prints the
+# mean and std accuracy per condition, a per-subject accuracy table with
+# subjects as rows and conditions as columns, the 2x2 model-by-protocol
+# comparison, and finally the diagnosis: is the 71.28% gap architecture,
+# protocol, both, or neither?
+#
+# Runs standalone:
+#   python experiments/maet_repro_ablation/aggregate_results.py runs/maet_ablation_matrix_<JOBID>
 
 import argparse
 import json
@@ -36,7 +33,7 @@ PRETTY = {
 
 
 def load_condition_results(base_dir):
-    """Return {condition_name: results_dict} for every results.json found."""
+    # {condition_name: results_dict} for every results.json that turns up.
     found = {}
     for name in os.listdir(base_dir):
         path = os.path.join(base_dir, name, "results.json")
@@ -195,7 +192,7 @@ def _print_diagnosis(m):
 
 
 def aggregate(base_dir):
-    """Print the full summary, write summary.json, and return the summary dict."""
+    # Print the full summary, write summary.json, and hand the summary dict back.
     results = load_condition_results(base_dir)
     if not results:
         print(f"No results.json found under {base_dir}")

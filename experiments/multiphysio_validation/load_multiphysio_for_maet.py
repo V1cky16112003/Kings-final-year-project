@@ -1,64 +1,68 @@
 #!/usr/bin/env python3
-"""
-load_multiphysio_for_maet.py — MultiPhysio-HRC adapter for the leakage sweep
-============================================================================
-External validation of the SEED-VII leakage finding on a genuinely independent
-dataset. This module emits the *same per-subject dict contract* as
-`train_maet.load_seed_vii_for_maet`, so `run_partial_leakage.build_block_ids`
-and `run_block_level` work against MultiPhysio-HRC essentially unchanged.
-
-Why this dataset
-----------------
-MultiPhysio-HRC (SUPSI) differs from SEED-VII on every axis that matters for
-the claim: different lab, 12-channel *dry* Bitbrain Diadem vs 62-channel wet
-NeuroScan, PSD+entropy features with **no LDS smoothing**, and industrial
-human-robot-collaboration stress rather than film clips. If the leakage cliff
-reproduces here it is a property of within-trial windowing, not of SEED-VII.
-
-Contract mapping
-----------------
-    SEED-VII                        MultiPhysio-HRC
-    --------                        ---------------
-    subject                         ID (participant)
-    clip / video_id                 (ID, Class, Repetition) group
-    within-clip window order        Window column (ascending)
-    eeg (T, 310) DE_LDS             eeg (T, 88) PSD + entropy + ratios
-    eye (T, 33)                     zeros (T, eye_dim) — EEG-only, see below
-
-EEG-only by design
-------------------
-The leakage mechanism under test is EEG-feature autocorrelation, so this
-validation is deliberately unimodal. MAET supports unimodal EEG natively.
-The eye branch is fed zeros purely to satisfy the existing call signature;
-`zscore_fit` clamps zero-variance features to std=1.0 (train_maet.py:243), so
-the branch contributes a constant and cannot leak. Facial action units were
-considered and rejected: `aus_data.csv` has no Window column, and the only
-alternative second modality (`bio_features_60s.csv`) is windowed at 60s
-against EEG's 5s, so broadcasting it would *manufacture* within-trial leakage
-and confound the very effect being measured.
-
-⚠️ Two join landmines in the published CSVs
--------------------------------------------
-1. `Repetition` is 0-indexed in eeg_features_5s.csv but 1-indexed in labels.csv.
-2. `Class` casing differs: EEG has `hanoi`/`mat`/`n-back`; labels have
-   `Hanoi`/`MAT`/`N-Back`. There is also one genuine name difference,
-   `vr-job-sim` vs `vr-job simulator`.
-
-Measured join match rates on the real files (all three fixes are needed):
-    naive                                  448 / 824 trials  (54.4%)
-    Repetition+1 only                      575 / 824         (69.8%)
-    + Class.lower()                        724 / 824         (87.9%)
-    + vr-job-sim alias                     732 / 824         (88.8%)  <- correct
-
-Both fixes are applied below and the result is asserted, because a silent
-partial join would corrupt every downstream number without raising anything.
-
-Usage
------
-    python experiments/multiphysio_validation/load_multiphysio_for_maet.py \
-        --data-dir "/scratch/prj/inf_emotion_recognition/DataSet/Multiphysio HRC" \
-        --verify
-"""
+# MultiPhysio-HRC adapter for the leakage sweep.
+#
+# This is the external validation of the SEED-VII leakage finding, run on a
+# genuinely independent dataset. The module emits the same per-subject dict
+# contract as train_maet.load_seed_vii_for_maet, which is what lets
+# run_partial_leakage.build_block_ids and run_block_level work against
+# MultiPhysio-HRC almost unchanged.
+#
+# Why this dataset
+# ----------------
+# MultiPhysio-HRC (SUPSI) differs from SEED-VII on every axis that matters to
+# the claim: a different lab, a 12-channel dry Bitbrain Diadem instead of a
+# 62-channel wet NeuroScan, PSD and entropy features with no LDS smoothing at
+# all, and industrial human-robot-collaboration stress rather than film clips.
+# So if the leakage cliff still shows up here, it is a property of within-trial
+# windowing rather than anything peculiar to SEED-VII.
+#
+# Contract mapping
+# ----------------
+#     SEED-VII                        MultiPhysio-HRC
+#     --------                        ---------------
+#     subject                         ID (participant)
+#     clip / video_id                 (ID, Class, Repetition) group
+#     within-clip window order        Window column (ascending)
+#     eeg (T, 310) DE_LDS             eeg (T, 88) PSD + entropy + ratios
+#     eye (T, 33)                     zeros (T, eye_dim), EEG-only, see below
+#
+# EEG-only by design
+# ------------------
+# The mechanism under test is EEG-feature autocorrelation, so this validation
+# is deliberately unimodal, and MAET handles unimodal EEG natively. The eye
+# branch gets zeros only to satisfy the existing call signature. zscore_fit
+# clamps zero-variance features to std=1.0 (train_maet.py:243), so that branch
+# contributes a constant and cannot leak anything.
+#
+# Facial action units were considered as a real second modality and rejected.
+# aus_data.csv has no Window column, and the only other candidate,
+# bio_features_60s.csv, is windowed at 60s against EEG's 5s. Broadcasting it
+# across would manufacture within-trial leakage and confound the exact effect
+# being measured.
+#
+# Two join landmines in the published CSVs
+# ----------------------------------------
+# 1. `Repetition` is 0-indexed in eeg_features_5s.csv but 1-indexed in labels.csv.
+# 2. `Class` casing differs: EEG has `hanoi`/`mat`/`n-back`, labels have
+#    `Hanoi`/`MAT`/`N-Back`. On top of that there is one genuine name
+#    difference, `vr-job-sim` against `vr-job simulator`.
+#
+# Match rates measured on the real files, which is how it became clear all
+# three fixes are needed:
+#     naive                                  448 / 824 trials  (54.4%)
+#     Repetition+1 only                      575 / 824         (69.8%)
+#     + Class.lower()                        724 / 824         (87.9%)
+#     + vr-job-sim alias                     732 / 824         (88.8%)  correct
+#
+# The fixes are applied below and the result is asserted rather than trusted,
+# because a silent partial join would quietly corrupt every downstream number
+# without ever raising.
+#
+# Usage
+# -----
+#     python experiments/multiphysio_validation/load_multiphysio_for_maet.py \
+#         --data-dir "/scratch/prj/inf_emotion_recognition/DataSet/Multiphysio HRC" \
+#         --verify
 
 import argparse
 import logging
@@ -70,7 +74,7 @@ import pandas as pd
 
 logger = logging.getLogger("multiphysio_loader")
 
-# ── Join normalisation ───────────────────────────────────────────────────────
+# Join normalisation
 # Applied after lowercasing both sides. Only one genuine name difference exists.
 CLASS_ALIASES = {
     "vr-job simulator": "vr-job-sim",
@@ -79,7 +83,7 @@ CLASS_ALIASES = {
 # Non-feature key columns in eeg_features_5s.csv; everything else is a feature.
 KEY_COLS = ["ID", "Class", "Repetition", "Window"]
 
-# ── Classification target ────────────────────────────────────────────────────
+# Classification target
 # Default: STAI-Y1 state anxiety. Day 1 of the MultiPhysio protocol is explicitly
 # "Baseline and Stress Induction", so state anxiety is the dataset's headline
 # affective label and the closest analogue to SEED-VII's emotion labels.
@@ -107,13 +111,13 @@ SUPPORTED_TARGETS = [
 ]
 
 # Binarisation mode.
-#   "median" (default) — split each participant at their OWN median trial score.
+#   "median" (default), split each participant at their OWN median trial score.
 #       Standard for subject-dependent affective classification, since
 #       participants use rating scales very differently (measured positive rates
 #       under a fixed valence threshold ranged from 16% to 95% across
 #       participants). Keeps the majority-class floor low and, critically,
 #       leaves enough minority-class trials per participant for 4-fold CV.
-#   "global" — one cohort-wide threshold at the pooled median. Retained for
+#   "global", one cohort-wide threshold at the pooled median. Retained for
 #       comparison only; it reproduces the imbalance described above.
 #
 # Each participant needs at least MIN_TRIALS_PER_CLASS trials in BOTH classes,
@@ -129,11 +133,12 @@ MIN_JOINED_GROUPS = 700
 # a meaningful block-size sweep (a block would be the whole trial).
 MIN_WINDOWS_PER_GROUP = 8
 
-EEG_WINDOW_SECONDS = 5.0  # vs SEED-VII's 4.0 — matters for the x-axis rescaling
+EEG_WINDOW_SECONDS = 5.0  # vs SEED-VII's 4.0, matters for the x-axis rescaling
 
 
 def _normalise_class(series: pd.Series) -> pd.Series:
-    """Lowercase, strip, then apply the alias map. Both sides of the join."""
+    # Lowercase, strip, then run the alias map. Applied to both sides of the
+    # join, which is the point.
     out = series.astype(str).str.strip().str.lower()
     return out.replace(CLASS_ALIASES)
 
@@ -147,19 +152,19 @@ def load_multiphysio_for_maet(
     min_trials_per_class: int = MIN_TRIALS_PER_CLASS,
     strict: bool = True,
 ) -> List[Dict]:
-    """Load MultiPhysio-HRC EEG features and a binarised questionnaire target.
-
-    Returns per-subject dicts matching `load_seed_vii_for_maet`:
-      {
-        "subject_id": str,
-        "eeg":       ndarray (T, 88)  raw, un-normalised,
-        "eye":       ndarray (T, eye_dim)  zeros (EEG-only validation),
-        "labels":    ndarray (T,)     0/1  (target below/above split point),
-        "fold_ids":  ndarray (T,)     0..3 (trial-level, informational),
-        "video_ids": ndarray (T,)     dense trial ids, contiguous per trial,
-        "intensity": ndarray (T,)     1.0  (no analogue in this dataset),
-      }
-    """
+    # Load the MultiPhysio-HRC EEG features along with a binarised
+    # questionnaire target.
+    #
+    # The per-subject dicts match load_seed_vii_for_maet:
+    #   {
+    #     "subject_id": str,
+    #     "eeg":       ndarray (T, 88)  raw, un-normalised,
+    #     "eye":       ndarray (T, eye_dim)  zeros, EEG-only validation,
+    #     "labels":    ndarray (T,)     0/1, target below/above the split point,
+    #     "fold_ids":  ndarray (T,)     0..3, trial-level, informational only,
+    #     "video_ids": ndarray (T,)     dense trial ids, contiguous per trial,
+    #     "intensity": ndarray (T,)     1.0, this dataset has no analogue,
+    #   }
     if target not in SUPPORTED_TARGETS:
         raise ValueError(f"Unsupported target {target!r}; choose from {SUPPORTED_TARGETS}")
 
@@ -180,7 +185,7 @@ def load_multiphysio_for_maet(
     if len(feature_cols) != 88:
         logger.warning("Expected 88 EEG feature columns, found %d", len(feature_cols))
 
-    # ── Landmine 1 + 2: align Repetition indexing and Class casing ───────────
+    # Landmine 1 + 2: align Repetition indexing and Class casing
     eeg_df = eeg_df.copy()
     eeg_df["_class"] = _normalise_class(eeg_df["Class"])
     eeg_df["_rep"] = eeg_df["Repetition"].astype(int) + 1  # 0-indexed -> 1-indexed
@@ -205,13 +210,13 @@ def load_multiphysio_for_maet(
             "continue, since a partial join corrupts every downstream number."
         )
 
-    # ── NaN guard on features ───────────────────────────────────────────────
+    # NaN guard on features
     n_nan_rows = int(merged[feature_cols].isna().any(axis=1).sum())
     if n_nan_rows:
         logger.warning("Dropping %d rows containing NaN feature values", n_nan_rows)
         merged = merged[~merged[feature_cols].isna().any(axis=1)]
 
-    # ── Binarise the target ─────────────────────────────────────────────────
+    # Binarise the target
     if label_mode == "global":
         # One cohort-wide threshold at the pooled median of trial scores.
         trial_vals = (
@@ -245,12 +250,12 @@ def load_multiphysio_for_maet(
     else:
         raise ValueError(f"Unknown label_mode {label_mode!r}; use 'median' or 'global'")
 
-    # ── Contiguity: windows must be in temporal order within each trial ─────
+    # Contiguity: windows must be in temporal order within each trial
     # build_block_ids() slices contiguous runs out of the per-subject arrays,
     # so this sort is a correctness requirement, not a cosmetic one.
     merged = merged.sort_values(["ID", "_class", "_rep", "Window"], kind="mergesort")
 
-    # ── Drop trials too short for a block sweep ─────────────────────────────
+    # Drop trials too short for a block sweep
     grp_keys = ["ID", "_class", "_rep"]
     sizes = merged.groupby(grp_keys, sort=False)["Window"].transform("size")
     n_before = merged.groupby(grp_keys, sort=False).ngroups
@@ -325,10 +330,11 @@ def load_multiphysio_for_maet(
 
 
 def majority_class_floor(subjects: List[Dict]) -> float:
-    """Per-participant majority-class rate, averaged. Valence is imbalanced
-    (~68% positive), so accuracy alone would flatter a null result — every
-    reported number must be read against this floor.
-    """
+    # The per-participant majority-class rate, averaged.
+    #
+    # Valence is imbalanced here, roughly 68% positive, so raw accuracy would
+    # flatter a null result. Every number reported off this dataset has to be
+    # read against this floor.
     rates = []
     for s in subjects:
         lab = s["labels"]
@@ -337,7 +343,7 @@ def majority_class_floor(subjects: List[Dict]) -> float:
 
 
 def _verify(subjects: List[Dict]) -> bool:
-    """Verification steps 1-2 from the plan. Returns True if all pass."""
+    # Verification steps 1 and 2 from the plan. True if everything passes.
     import sys
     sys.path.insert(0, os.path.abspath(
         os.path.join(os.path.dirname(__file__), "..", "..")))

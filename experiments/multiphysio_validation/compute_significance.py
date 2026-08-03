@@ -1,26 +1,25 @@
 #!/usr/bin/env python3
-"""
-Paired significance tests for the MultiPhysio-HRC external validation.
-
-Mirrors experiments/maet_repro_ablation/compute_significance_tests.py so the
-external-validation claims rest on the same statistical footing as the SEED-VII
-ones: Wilcoxon signed-rank as the primary (non-parametric) test, paired t-test
-as secondary, Cohen's d for effect size, and Bonferroni correction.
-
-Unlike the SEED-VII script, per-participant accuracies are read from the sweep's
-output JSONs rather than transcribed, so the numbers cannot drift out of sync
-with the run that produced them.
-
-Comparisons:
-  1. Leaky (block=1, window-level) vs honest (clip, trial-level)
-     -> quantifies leakage inflation on an LDS-free dataset
-  2. Honest (clip) vs each participant's own majority-class rate
-     -> is the honest result actually above the floor, or a null?
-
-Usage:
-  python experiments/multiphysio_validation/compute_significance.py \
-      --run-dir runs/mp_leakage
-"""
+# Paired significance tests for the MultiPhysio-HRC external validation.
+#
+# Mirrors experiments/maet_repro_ablation/compute_significance_tests.py, so the
+# external-validation claims stand on the same statistical footing as the
+# SEED-VII ones: Wilcoxon signed-rank as the primary non-parametric test, a
+# paired t-test as secondary, Cohen's d for effect size, and Bonferroni
+# correction on top.
+#
+# One difference from the SEED-VII script: the per-participant accuracies are
+# read straight out of the sweep's output JSONs rather than transcribed by
+# hand, so they cannot drift out of sync with the run that produced them.
+#
+# Two comparisons:
+#   1. Leaky (block=1, window-level) against honest (clip, trial-level), which
+#      quantifies the leakage inflation on a dataset with no LDS smoothing.
+#   2. Honest (clip) against each participant's own majority-class rate, which
+#      answers whether the honest result actually clears the floor or is a null.
+#
+# Usage:
+#   python experiments/multiphysio_validation/compute_significance.py \
+#       --run-dir runs/mp_leakage
 
 import argparse
 import json
@@ -35,14 +34,15 @@ ALPHA = 0.05
 
 
 def cohens_d_paired(a, b):
-    """Cohen's d for paired samples: mean difference over its own SD."""
+    # Cohen's d for paired samples: the mean difference over its own SD.
     d = np.asarray(a) - np.asarray(b)
     sd = d.std(ddof=1)
     return float(d.mean() / sd) if sd > 0 else float("inf")
 
 
 def paired_report(name, x, y, labels):
-    """x and y are paired per-participant vectors; x is the 'higher' hypothesis."""
+    # x and y are paired per-participant vectors, with x standing as the
+    # 'higher' hypothesis.
     x, y = np.asarray(x, float), np.asarray(y, float)
     diff = x - y
     n = len(diff)

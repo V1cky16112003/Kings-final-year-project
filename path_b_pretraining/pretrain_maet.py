@@ -1,30 +1,32 @@
 #!/usr/bin/env python3
-"""
-pretrain_maet.py — Self-supervised masked-feature pretraining (Path B)
-=====================================================================
-Pretrains the MAET encoder with a tabular masked-autoencoder objective on the
-POOLED, UNLABELLED windows of all subjects, then saves only the encoder weights
-for transfer. Fine-tuning is done afterwards by:
-
-    python train_maet.py --pretrained-encoder runs/pretrain/encoder.pt ...
-
-Protocol notes
---------------
-* Labels are never used here (purely self-supervised).
-* A single GLOBAL z-score is fit on the pooled windows and saved alongside the
-  encoder for reference. Supervised fine-tuning keeps its own per-fold z-score
-  (the encoder's first Linear absorbs the affine difference).
-* Masking: per sample, a fraction `mask_ratio` of the 310 EEG dims and 33 eye
-  dims are zeroed (valid after z-scoring, mean≈0); MSE is computed on the masked
-  positions only (MAE-style).
-
-Reuses load_seed_vii_for_maet, zscore_fit, CosineWarmupScheduler and
-select_subjects from train_maet.py — single source of truth for data loading.
-
-Usage:
-    python pretrain_maet.py --config configs/pretrain_seed_vii.yaml \
-        --data-dir <SEED-VII path> --output-dir runs/pretrain
-"""
+# Self-supervised masked-feature pretraining, Path B.
+#
+# Pretrains the MAET encoder with a tabular masked-autoencoder objective over
+# the pooled, unlabelled windows from all subjects, then saves the encoder
+# weights alone for transfer. Finetuning happens afterwards through:
+#
+#     python train_maet.py --pretrained-encoder runs/pretrain/encoder.pt ...
+#
+# Protocol notes
+# --------------
+# Labels never enter this script. It is purely self-supervised.
+#
+# One global z-score is fit over the pooled windows and saved next to the
+# encoder for reference. Supervised finetuning still uses its own per-fold
+# z-score, which is fine because the encoder's first Linear absorbs the affine
+# difference between the two.
+#
+# Masking works per sample: a fraction `mask_ratio` of the 310 EEG dims and the
+# 33 eye dims get zeroed. Zeroing is a valid mask after z-scoring, where the
+# mean is about 0. MSE is then computed on the masked positions only, MAE-style.
+#
+# load_seed_vii_for_maet, zscore_fit, CosineWarmupScheduler and select_subjects
+# all come from train_maet.py, which stays the single source of truth for data
+# loading.
+#
+# Usage:
+#     python pretrain_maet.py --config configs/pretrain_seed_vii.yaml \
+#         --data-dir <SEED-VII path> --output-dir runs/pretrain
 
 import argparse
 import json
@@ -54,7 +56,8 @@ logger = logging.getLogger("pretrain_maet")
 
 
 def masked_mse(recon: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-    """Mean squared error over masked positions only. `mask` is 1 where masked."""
+    # Mean squared error over the masked positions only. `mask` is 1 where a
+    # position was masked.
     diff = (recon - target) ** 2 * mask
     return diff.sum() / mask.sum().clamp(min=1.0)
 
@@ -73,7 +76,7 @@ def pretrain(config, device, output_dir, data_dir, subject_arg, seed):
     use_amp     = device.type == "cuda" and pre.get("use_amp", True)
     pin         = device.type == "cuda"
 
-    # ── Pool unlabelled windows across all (selected) subjects ───────────────
+    # Pool unlabelled windows across all (selected) subjects
     subjects = load_seed_vii_for_maet(data_dir)
     subjects = select_subjects(subjects, subject_arg)
     eeg = np.concatenate([s["eeg"] for s in subjects], axis=0).astype(np.float32)
@@ -81,7 +84,7 @@ def pretrain(config, device, output_dir, data_dir, subject_arg, seed):
     logger.info(f"Pretraining pool: {eeg.shape[0]} windows from "
                 f"{len(subjects)} subjects (EEG {eeg.shape}, Eye {eye.shape})")
 
-    # ── Global z-score (fit on the whole pool) ───────────────────────────────
+    # Global z-score (fit on the whole pool)
     eeg_mean, eeg_std = zscore_fit(eeg)
     eye_mean, eye_std = zscore_fit(eye)
     eeg = (eeg - eeg_mean) / eeg_std
@@ -93,7 +96,7 @@ def pretrain(config, device, output_dir, data_dir, subject_arg, seed):
     loader = DataLoader(ds, batch_size=batch_size, shuffle=True, drop_last=True,
                         num_workers=num_workers, pin_memory=pin)
 
-    # ── Model / optim / sched / amp (mirrors train_one_fold setup) ───────────
+    # Model / optim / sched / amp (mirrors train_one_fold setup)
     model = MAETPretrainer(config).to(device)
     optimiser = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=wd)
     scheduler = CosineWarmupScheduler(optimiser, warmup, epochs)

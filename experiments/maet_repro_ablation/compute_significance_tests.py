@@ -1,15 +1,16 @@
-"""
-Paired significance tests across per-subject accuracies.
-
-Compares:
-  1. MAET leaky (block=44) vs MAET honest (block=64)   — quantifies leakage inflation
-  2. MAET honest (block=64) vs DAMS-GCT honest (block=64) — is DAMS-GCT significantly worse?
-  3. MAET leaky (block=44) vs DAMS-GCT leaky (block=44)  — leaky comparison
-  4. Chance (14.3%) vs MAET honest (block=64)            — above-chance test
-
-Uses Wilcoxon signed-rank (non-parametric, n=20) as primary test,
-paired t-test as secondary. Bonferroni correction for 4 comparisons.
-"""
+# Paired significance tests across the per-subject accuracies.
+#
+# Four comparisons:
+#   1. MAET leaky (block=44) against MAET honest (block=64), which quantifies
+#      the leakage inflation
+#   2. MAET honest (block=64) against DAMS-GCT honest (block=64): is DAMS-GCT
+#      significantly worse?
+#   3. MAET leaky (block=44) against DAMS-GCT leaky (block=44), the same
+#      comparison on the leaky side
+#   4. Chance (14.3%) against MAET honest (block=64), i.e. the above-chance test
+#
+# Wilcoxon signed-rank is the primary test, non-parametric and n=20, with a
+# paired t-test as secondary. Bonferroni correction across the 4 comparisons.
 
 import json
 import numpy as np
@@ -66,7 +67,7 @@ def _arr(d):
 
 
 def bootstrap_ci(a, b, n_boot=10000, seed=0):
-    """95% bootstrap CI on mean(a - b) via percentile method."""
+    # 95% bootstrap CI on mean(a - b), percentile method.
     rng = np.random.default_rng(seed)
     n = len(a)
     diffs = a - b

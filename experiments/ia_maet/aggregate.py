@@ -1,4 +1,4 @@
-"""Collate per-variant dual-protocol JSONs into one matrix + a figure."""
+# Collate the per-variant dual-protocol JSONs into a single matrix, plus a figure.
 import json
 import os
 import glob

@@ -1,52 +1,51 @@
 #!/usr/bin/env python3
-"""
-run_ablation.py — Controlled MAET reproducibility ablation
-==========================================================
-Diagnoses the SEED-VII Table IV gap (we cannot reach the paper's 71.28%) by
-running a clean 2x2 matrix:  {official, paper_equation} model
-                           x {clean, paper_like} protocol.
-
-All four conditions use the SAME subject-dependent 4-fold clip-level CV
-(fold = ((video_idx_1based - 1) % 20) // 5), the same data loading, and the
-same training loop (reused from train_maet.py). The ONLY things that change
-are the model variant and the protocol knobs.
-
-The four canonical conditions
------------------------------
-  cond1_official_clean      official model      + clean protocol
-                            (inner train/val split, z-score fit on inner-train
-                             only, early stopping on val accuracy)
-  cond2_official_paperlike  official model      + paper-like protocol
-                            (no val split, train on all 3 folds, global
-                             per-subject z-score before fold split, fixed
-                             epochs, no early stopping, final checkpoint)
-  cond3_papereq_paperlike   paper-equation model + paper-like protocol
-  cond4_papereq_clean       paper-equation model + clean protocol
-
-Diagnosis (computed by aggregate_results.py):
-  cond1 vs cond2  -> protocol effect      (architecture held = official)
-  cond1 vs cond4  -> architecture effect  (protocol held = clean)
-  cond3           -> fully paper-faithful reproduction
-=> reveals whether the gap is architecture / protocol / both / neither.
-
-NOTE: This is a Table IV replication. Intensity filtering (paper Section V-F /
-Table VI) is deliberately NOT applied here.
-
-Usage
------
-  # Full 2x2 matrix on all 20 subjects (writes 4 condition folders):
-  python experiments/maet_repro_ablation/run_ablation.py --matrix \
-      --data-dir <SEED-VII> --output-dir runs/maet_ablation_matrix_local
-
-  # Smoke test — full matrix on subject 1 only, few epochs:
-  python experiments/maet_repro_ablation/run_ablation.py --matrix \
-      --subject 1 --epochs 5 --data-dir <SEED-VII> --output-dir runs/smoke
-
-  # A single condition via explicit flags:
-  python experiments/maet_repro_ablation/run_ablation.py \
-      --model-variant paper_equation --protocol paper_like \
-      --subject 1 --data-dir <SEED-VII> --output-dir runs/single
-"""
+# Controlled MAET reproducibility ablation.
+#
+# Diagnoses the SEED-VII Table IV gap, i.e. why we cannot reach the paper's
+# 71.28%, by running a clean 2x2 matrix: {official, paper_equation} model
+# crossed with {clean, paper_like} protocol.
+#
+# All four conditions share the same subject-dependent 4-fold clip-level CV,
+# fold = ((video_idx_1based - 1) % 20) // 5, the same data loading, and the
+# same training loop reused from train_maet.py. The model variant and the
+# protocol knobs are the only things that move.
+#
+# The four canonical conditions
+# -----------------------------
+#   cond1_official_clean      official model, clean protocol: inner train/val
+#                             split, z-score fit on inner-train only, early
+#                             stopping on val accuracy
+#   cond2_official_paperlike  official model, paper-like protocol: no val
+#                             split, train on all 3 folds, global per-subject
+#                             z-score before the fold split, fixed epochs, no
+#                             early stopping, final checkpoint
+#   cond3_papereq_paperlike   paper-equation model, paper-like protocol
+#   cond4_papereq_clean       paper-equation model, clean protocol
+#
+# The diagnosis, computed by aggregate_results.py:
+#   cond1 against cond2  gives the protocol effect, architecture held official
+#   cond1 against cond4  gives the architecture effect, protocol held clean
+#   cond3                is the fully paper-faithful reproduction
+# Between them these say whether the gap is architecture, protocol, both, or
+# neither.
+#
+# One thing to keep in mind: this replicates Table IV, so the intensity
+# filtering from paper Section V-F and Table VI is deliberately not applied.
+#
+# Usage
+# -----
+#   # Full 2x2 matrix on all 20 subjects, writes 4 condition folders:
+#   python experiments/maet_repro_ablation/run_ablation.py --matrix \
+#       --data-dir <SEED-VII> --output-dir runs/maet_ablation_matrix_local
+#
+#   # Smoke test, full matrix on subject 1 only, few epochs:
+#   python experiments/maet_repro_ablation/run_ablation.py --matrix \
+#       --subject 1 --epochs 5 --data-dir <SEED-VII> --output-dir runs/smoke
+#
+#   # A single condition via explicit flags:
+#   python experiments/maet_repro_ablation/run_ablation.py \
+#       --model-variant paper_equation --protocol paper_like \
+#       --subject 1 --data-dir <SEED-VII> --output-dir runs/single
 
 import argparse
 import copy
@@ -88,7 +87,7 @@ logger = logging.getLogger("ablation")
 TARGET_ACCURACY = 0.7128  # paper Table IV, multimodal EEG+Eye, subject-dependent
 
 
-# ── The four canonical conditions ───────────────────────────────────────────
+# The four canonical conditions
 CONDITIONS = [
     {
         "name": "cond1_official_clean",
@@ -123,7 +122,8 @@ CONDITIONS_BY_NAME = {c["name"]: c for c in CONDITIONS}
 
 
 def build_model(config, variant):
-    """Dispatch to the official, paper-equation, or band-SE model factory."""
+    # Dispatch to whichever model factory the variant names: official,
+    # paper-equation or band-SE.
     if variant == "official":
         return build_maet(config)
     if variant == "paper_equation":
@@ -132,7 +132,7 @@ def build_model(config, variant):
         # Feature B (council decision, 12 Jul 2026): paper-equation model with
         # the spectral-spatial band-channel SE gate enabled. Near-identity
         # init, so this is a strict superset of the paper_equation baseline
-        # at step 0 — see paper_equation_maet/band_attention.py.
+        # at step 0, see paper_equation_maet/band_attention.py.
         cfg = copy.deepcopy(config)
         cfg.setdefault("model", {}).setdefault("paper_equation", {})["use_band_se"] = True
         return build_paper_equation_maet(cfg)
@@ -169,7 +169,7 @@ def build_model(config, variant):
 
 
 def _protocol_defaults(protocol):
-    """Default (norm, no_val) implied by a protocol; explicit flags override."""
+    # The (norm, no_val) pair a protocol implies. Explicit flags win over this.
     if protocol == "clean":
         return "inner_train", False
     if protocol == "paper_like":
@@ -177,13 +177,11 @@ def _protocol_defaults(protocol):
     raise ValueError(f"Unknown protocol: {protocol!r}")
 
 
-# ── One condition = 4-fold CV over the selected subjects ─────────────────────
+# One condition = 4-fold CV over the selected subjects
 
 def run_condition(subjects, config, device, condition, out_dir, seed=42, val_frac=0.2):
-    """Run a single condition end-to-end and persist results + predictions.
-
-    Returns the in-memory results dict.
-    """
+    # Run one condition end to end, persisting both the results and the
+    # predictions. Returns the in-memory results dict as well.
     os.makedirs(out_dir, exist_ok=True)
     variant = condition["model_variant"]
     norm = condition["norm"]
@@ -224,7 +222,7 @@ def run_condition(subjects, config, device, condition, out_dir, seed=42, val_fra
                 logger.warning("  Subject %s fold %d: empty split, skipping", sid, fold_idx)
                 continue
 
-            # ── Train/val split ─────────────────────────────────────────────
+            # Train/val split
             inner_train = train_mask.copy()
             val_mask = np.zeros(len(folds), dtype=bool)
             if not no_val:
@@ -236,7 +234,7 @@ def run_condition(subjects, config, device, condition, out_dir, seed=42, val_fra
                 inner_train[idx[val_within]] = False
                 val_mask[idx[val_within]] = True
 
-            # ── Normalisation ───────────────────────────────────────────────
+            # Normalisation
             if norm == "global_subject":
                 tr_eeg, tr_eye = eeg_norm[inner_train], eye_norm[inner_train]
                 te_eeg, te_eye = eeg_norm[test_mask], eye_norm[test_mask]

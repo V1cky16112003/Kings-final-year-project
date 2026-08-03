@@ -1,31 +1,31 @@
 #!/usr/bin/env python3
-"""Overlay the SEED-VII and MultiPhysio-HRC leakage curves on a common axis.
-
-The dissertation's central claim is that MAET's reported 71.28% on SEED-VII is
-an evaluation-leakage artifact. This figure asks whether that mechanism is
-specific to SEED-VII or general.
-
-Putting the two curves on one axis needs care in two places:
-
-1. **Window duration differs.** SEED-VII uses 4s DE frames, MultiPhysio 5s PSD
-   frames, so block_size B means 4B seconds on one dataset and 5B on the other.
-   Comparing raw block counts would be an apples-to-oranges error. The shared
-   x-axis is therefore *seconds of contiguous leaked context*.
-
-2. **Chance level differs.** SEED-VII is 7-class balanced (14.3% chance);
-   MultiPhysio is a binary median split with a ~61.6% majority-class floor.
-   Raw accuracies are not comparable, so the right panel plots accuracy
-   normalised into "headroom recovered above the floor":
-
-       headroom = (accuracy - floor) / (1 - floor)
-
-   0.0 means no better than always predicting the majority class; 1.0 means
-   perfect. This is what makes the two cliffs visually comparable.
-
-Run:  python experiments/multiphysio_validation/plot_external_validation.py \
-          --summary runs/mp_leakage/leakage_summary.json
-Out:  experiments/multiphysio_validation/figures/external_validation.{png,pdf}
-"""
+# Overlay the SEED-VII and MultiPhysio-HRC leakage curves on one axis.
+#
+# The dissertation's central claim is that MAET's reported 71.28% on SEED-VII
+# is an evaluation-leakage artifact. This figure asks whether that mechanism is
+# specific to SEED-VII or holds more generally.
+#
+# Getting the two curves onto a single axis takes care in two places:
+#
+# 1. Window duration differs. SEED-VII uses 4s DE frames, MultiPhysio 5s PSD
+#    frames, so a block_size of B means 4B seconds on one dataset and 5B on the
+#    other. Plotting raw block counts against each other would be an
+#    apples-to-oranges error, so the shared x-axis is seconds of contiguous
+#    leaked context instead.
+#
+# 2. Chance level differs. SEED-VII is 7-class balanced, chance 14.3%.
+#    MultiPhysio is a binary median split with a majority-class floor around
+#    61.6%. Raw accuracies are therefore not comparable, so the right panel
+#    normalises accuracy into headroom recovered above the floor:
+#
+#        headroom = (accuracy - floor) / (1 - floor)
+#
+#    0.0 means no better than always guessing the majority class, 1.0 means
+#    perfect. That is what makes the two cliffs visually comparable.
+#
+# Run:  python experiments/multiphysio_validation/plot_external_validation.py \
+#           --summary runs/mp_leakage/leakage_summary.json
+# Out:  experiments/multiphysio_validation/figures/external_validation.{png,pdf}
 from __future__ import annotations
 
 import argparse
@@ -37,7 +37,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-# ── SEED-VII reference curve ────────────────────────────────────────────────
+# SEED-VII reference curve
 # Transcribed from experiments/maet_repro_ablation/plot_leakage_curve.py
 # (full-20 population sweep; provenance jobs 35363660 / 35374539 / 35422784).
 SEED_VII_FULL20 = {
@@ -77,7 +77,8 @@ def _style():
 
 
 def headroom(acc_pct: float, floor_pct: float) -> float:
-    """Fraction of the available headroom above the majority-class floor."""
+    # What fraction of the available headroom above the majority-class floor
+    # has actually been recovered.
     return (acc_pct - floor_pct) / (100.0 - floor_pct)
 
 
@@ -105,7 +106,7 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
     fig, (axA, axB) = plt.subplots(1, 2, figsize=(13.5, 5.2))
 
-    # ── Panel A: raw accuracy, shared seconds axis ──────────────────────────
+    # Panel A: raw accuracy, shared seconds axis
     sv_secs = [b * SEED_VII_WINDOW_S for b in sorted(SEED_VII_FULL20)]
     sv_acc = [SEED_VII_FULL20[b] for b in sorted(SEED_VII_FULL20)]
 
@@ -141,7 +142,7 @@ def main():
     axA.set_ylabel("4-fold CV accuracy (%)")
     axA.legend(loc="upper right", fontsize=8.5, framealpha=0.9)
 
-    # ── Panel B: headroom-normalised, the like-for-like comparison ──────────
+    # Panel B: headroom-normalised, the like-for-like comparison
     sv_head = [headroom(a, SEED_VII_CHANCE) for a in sv_acc]
     mp_head = [headroom(a, floor) for a in mp_acc]
 

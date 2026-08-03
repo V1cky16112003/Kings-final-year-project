@@ -1,55 +1,51 @@
 #!/usr/bin/env python3
-"""
-run_partial_leakage.py — where does 71.28% fall on the leakage spectrum?
-=========================================================================
-The window-level split test (run_window_level_split.py) proved the leakage
-hypothesis, but too strongly: fully-random window-level splitting gives
-100.00% (perfect memorization), while the honest clip-level split gives
-~44-53%. The paper reports 71.28% -- somewhere strictly between these two
-extremes -- so a full random window shuffle is NOT a faithful model of
-whatever produced their number.
-
-This script parametrises the DEGREE of leakage by splitting at BLOCK level:
-windows within each clip are grouped into contiguous blocks of `block_size`
-consecutive windows, and the four CV folds are assigned over BLOCKS (via
-StratifiedKFold) instead of over whole clips or individual windows.
-
-    block_size = 1          -> every window is its own block
-                                (identical to run_window_level_split.py,
-                                 maximum leakage)
-    block_size = None       -> one block per clip
-                                (identical to the standard clip-level split,
-                                 zero leakage)
-    1 < block_size < clip   -> partial leakage: only windows within
-                                `block_size` of each other can land on
-                                opposite sides of a fold boundary within
-                                the same clip.
-
-Sweeping block_size traces out an accuracy-vs-leakage curve. Wherever that
-curve crosses 71.28% tells us how much (and what kind of) leakage would be
-needed to reproduce the paper's reported number.
-
-Fixed throughout: paper_equation model, paper_like protocol (global
-per-subject z-score before the split, fixed 200 epochs, no early stopping),
-and the Plan-A winning config (lr=3e-4, wd=1e-4, dim=64) by default -- the
-same settings already used for both endpoints (clip-level ~44%, block=1
-100%), so the sweep is directly comparable to those two known points.
-
-src/models/maet/ and MAET model.py are never modified.
-
-Usage
------
-  # Smoke test: subject 1, 2 block sizes, 3 epochs:
-  python experiments/maet_repro_ablation/run_partial_leakage.py \
-      --data-dir <SEED-VII> --subject 1 --epochs 3 \
-      --block-sizes 1,clip --output-dir runs/leakage_smoke
-
-  # Full sweep, subjects 1-3 (matches prior experiments):
-  python experiments/maet_repro_ablation/run_partial_leakage.py \
-      --data-dir <SEED-VII> --subject 1,2,3 \
-      --block-sizes 1,2,4,8,16,clip \
-      --output-dir runs/partial_leakage_1_3
-"""
+# Where does 71.28% fall on the leakage spectrum?
+#
+# The window-level split test in run_window_level_split.py proved the leakage
+# hypothesis, but it proved it too strongly. Fully random window-level
+# splitting gives 100.00%, perfect memorisation, while the honest clip-level
+# split gives roughly 44-53%. The paper reports 71.28%, strictly between those
+# two extremes, so a full random window shuffle is not a faithful model of
+# whatever produced their number.
+#
+# This script parametrises the DEGREE of leakage by splitting at block level.
+# Windows inside each clip are grouped into contiguous blocks of `block_size`
+# consecutive windows, and the four CV folds are assigned over BLOCKS through
+# StratifiedKFold, rather than over whole clips or over individual windows.
+#
+#     block_size = 1          every window is its own block. Identical to
+#                             run_window_level_split.py, maximum leakage.
+#     block_size = None       one block per clip. Identical to the standard
+#                             clip-level split, zero leakage.
+#     1 < block_size < clip   partial leakage. Only windows within block_size
+#                             of each other can end up on opposite sides of a
+#                             fold boundary inside the same clip.
+#
+# Sweeping block_size traces an accuracy-against-leakage curve, and wherever
+# that curve crosses 71.28% tells us how much leakage, and what kind, would be
+# needed to reproduce the paper's number.
+#
+# Held fixed throughout: the paper_equation model, the paper_like protocol
+# (global per-subject z-score before the split, fixed 200 epochs, no early
+# stopping), and by default the Plan-A winning config of lr=3e-4, wd=1e-4,
+# dim=64. Those are the same settings both endpoints already used, clip-level
+# at ~44% and block=1 at 100%, which is what makes the sweep directly
+# comparable to those two known points.
+#
+# src/models/maet/ and MAET model.py are never modified.
+#
+# Usage
+# -----
+#   # Smoke test: subject 1, 2 block sizes, 3 epochs:
+#   python experiments/maet_repro_ablation/run_partial_leakage.py \
+#       --data-dir <SEED-VII> --subject 1 --epochs 3 \
+#       --block-sizes 1,clip --output-dir runs/leakage_smoke
+#
+#   # Full sweep, subjects 1-3, matching the earlier experiments:
+#   python experiments/maet_repro_ablation/run_partial_leakage.py \
+#       --data-dir <SEED-VII> --subject 1,2,3 \
+#       --block-sizes 1,2,4,8,16,clip \
+#       --output-dir runs/partial_leakage_1_3
 
 import argparse
 import json
@@ -89,7 +85,7 @@ TARGET_ACCURACY = 0.7128
 
 
 def parse_block_size(tok):
-    """'clip' -> None (one block per clip); else int."""
+    # 'clip' means None, one block per clip. Anything else is an int.
     tok = tok.strip()
     return None if tok.lower() == "clip" else int(tok)
 
@@ -99,12 +95,12 @@ def block_tag(block_size):
 
 
 def build_block_ids(video_ids, block_size):
-    """Assign a block id to every window: contiguous runs of `block_size`
-    windows within each clip (or the whole clip if block_size is None).
-    Windows for a given clip are already contiguous in the per-subject
-    arrays (the loader appends clips in order), so grouping by np.where
-    preserves temporal order within the clip.
-    """
+    # Give every window a block id: contiguous runs of `block_size` windows
+    # inside each clip, or the whole clip when block_size is None.
+    #
+    # A clip's windows are already contiguous in the per-subject arrays, since
+    # the loader appends clips in order, so grouping with np.where keeps the
+    # temporal order within the clip intact.
     block_ids = np.full(len(video_ids), -1, dtype=np.int64)
     next_id = 0
     for v in np.unique(video_ids):
@@ -124,19 +120,21 @@ def build_block_ids(video_ids, block_size):
 
 
 def run_block_level(subjects, config, device, variant, seed, block_size, out_dir):
-    """4-fold CV per subject with folds assigned over BLOCKS of `block_size`
-    consecutive windows (block_size=None -> whole clip = zero leakage,
-    block_size=1 -> every window independent = maximum leakage).
-
-    Normalisation: global per-subject z-score fit on ALL windows before the
-    split (paper-like convention, matching the two endpoint experiments).
-    Training: fixed epochs, no val, no early stopping (paper-like convention).
-
-    Resumable: per-subject intermediates written to out_dir/subjects/ after
-    each subject completes. On resubmit, completed subjects are loaded from
-    disk and skipped. Required for slow models (e.g. DAMS-GCT ~24 min/subject)
-    that can't finish 20 subjects within one interruptible_gpu slot.
-    """
+    # 4-fold CV per subject, with the folds assigned over BLOCKS of
+    # `block_size` consecutive windows. block_size=None means whole clips and
+    # zero leakage; block_size=1 means every window is independent, which is
+    # maximum leakage.
+    #
+    # Normalisation is a global per-subject z-score fit over ALL windows before
+    # the split, the paper-like convention, matching the two endpoint
+    # experiments. Training is fixed epochs with no val split and no early
+    # stopping, again paper-like.
+    #
+    # This is resumable. Per-subject intermediates get written to
+    # out_dir/subjects/ as each subject finishes, and a resubmit loads those
+    # back and skips them. That matters for the slower models: DAMS-GCT runs
+    # about 24 min/subject and cannot get through 20 subjects inside a single
+    # interruptible_gpu slot.
     os.makedirs(out_dir, exist_ok=True)
     subj_dir = os.path.join(out_dir, "subjects")
     os.makedirs(subj_dir, exist_ok=True)
@@ -173,7 +171,7 @@ def run_block_level(subjects, config, device, variant, seed, block_size, out_dir
         block_labels = np.array(
             [labels[block_ids == b][0] for b in unique_blocks]
         )
-        # Feature A: temporal delta — [eeg_norm, delta_eeg] augmentation.
+        # Feature A: temporal delta, [eeg_norm, delta_eeg] augmentation.
         # Delta is zeroed at block boundaries; no cross-block info is added.
         if variant == "temporal_delta":
             from experiments.maet_repro_ablation.paper_equation_maet.temporal_context import (

@@ -1,55 +1,58 @@
 #!/usr/bin/env python3
-"""
-run_hp_sweep.py — Plan A: sweep the paper's hyper-parameter grid (§V-A)
-======================================================================
-The 2x2 ablation (run_ablation.py) showed the SEED-VII Table IV gap is NOT due
-to architecture (~0.5 pp) and only partly due to protocol (~7 pp). The paper
-§V-A *tunes* hyper-parameters and reports the BEST result ("best prediction
-accuracy of 71.28%"), whereas the ablation used a single fixed config. This
-script runs the paper's exact grid to test whether tuning closes the gap.
-
-Grid (paper §V-A, subject-dependent):
-    learning rate  in {3e-5, 1e-4, 3e-4}
-    weight decay   in {1e-4, 1e-2, 1e-1}
-    embed dim      in {32, 64}
-  -> 18 configurations.
-
-Default model variant = paper_equation (the best ablation condition). All other
-settings (CV folds, loaders, training loop) are reused from train_maet.py /
-run_ablation.py; src/models/maet/ is never modified.
-
-Two headline numbers (the user asked for BOTH):
-  * best-of-grid (paper-faithful): the max mean test CV accuracy across the 18
-    configs under the PAPER-LIKE protocol (global per-subject z-score, no val,
-    fixed epochs). This mirrors the paper's "best prediction accuracy" and is
-    optimistic (the config is chosen on the test fold, exactly as the paper
-    reports its best result).
-  * val-selected (honest, leakage-free): run the same grid under the CLEAN
-    protocol (inner-train z-score, clip-level val split, early stop). Pick the
-    config with the best mean inner-VALIDATION accuracy, then report THAT
-    config's mean test CV accuracy. The test fold never drives selection.
-
-Resumable: every (config, protocol) unit writes its own json under configs/.
-Re-running skips finished units, so a preemption on interruptible_gpu only
-costs the unit in flight. sweep_summary.json is (re)written from whatever units
-exist, so a partial sweep still yields a partial diagnosis.
-
-Usage
------
-  # Full grid, both protocols, on subjects 1-3:
-  python experiments/maet_repro_ablation/run_hp_sweep.py \
-      --data-dir <SEED-VII> --subject 1,2,3 \
-      --output-dir runs/maet_hp_sweep
-
-  # Smoke: 2 configs, subject 1, 3 epochs:
-  python experiments/maet_repro_ablation/run_hp_sweep.py \
-      --data-dir <SEED-VII> --subject 1 --epochs 3 --max-configs 2 \
-      --output-dir runs/hp_smoke
-
-  # Only the paper-faithful half:
-  python experiments/maet_repro_ablation/run_hp_sweep.py \
-      --data-dir <SEED-VII> --protocols paper_like ...
-"""
+# Plan A: sweep the paper's hyper-parameter grid (§V-A).
+#
+# The 2x2 ablation in run_ablation.py showed the SEED-VII Table IV gap is not
+# an architecture problem (about 0.5 pp) and only partly a protocol one (about
+# 7 pp). That leaves tuning as the remaining suspect: paper §V-A tunes the
+# hyper-parameters and reports the BEST result it finds ("best prediction
+# accuracy of 71.28%"), whereas the ablation ran a single fixed config. This
+# script runs the paper's exact grid to see whether tuning accounts for the
+# rest of the gap.
+#
+# The grid, from paper §V-A, subject-dependent:
+#     learning rate  in {3e-5, 1e-4, 3e-4}
+#     weight decay   in {1e-4, 1e-2, 1e-1}
+#     embed dim      in {32, 64}
+# which is 18 configurations.
+#
+# The default model variant is paper_equation, the best of the ablation
+# conditions. Everything else, the CV folds, the loaders, the training loop, is
+# reused from train_maet.py and run_ablation.py. src/models/maet/ is never
+# modified.
+#
+# Two headline numbers come out of this, and they answer different questions:
+#
+#   best-of-grid, the paper-faithful one: the highest mean test CV accuracy
+#   across the 18 configs under the PAPER-LIKE protocol (global per-subject
+#   z-score, no val split, fixed epochs). This mirrors what the paper means by
+#   "best prediction accuracy". It is optimistic, because the config is chosen
+#   on the test fold, which is what reporting a best result amounts to.
+#
+#   val-selected, the honest leakage-free one: the same grid under the CLEAN
+#   protocol (inner-train z-score, clip-level val split, early stopping). Pick
+#   whichever config has the best mean inner-VALIDATION accuracy, then report
+#   that config's mean test CV accuracy. Selection never touches the test fold.
+#
+# The sweep is resumable. Each (config, protocol) unit writes its own json into
+# configs/, and re-running skips whatever already finished, so a preemption on
+# interruptible_gpu only costs the unit that was in flight. sweep_summary.json
+# gets rebuilt from whichever units exist, so even a partial sweep is readable.
+#
+# Usage
+# -----
+#   # Full grid, both protocols, on subjects 1-3:
+#   python experiments/maet_repro_ablation/run_hp_sweep.py \
+#       --data-dir <SEED-VII> --subject 1,2,3 \
+#       --output-dir runs/maet_hp_sweep
+#
+#   # Smoke: 2 configs, subject 1, 3 epochs:
+#   python experiments/maet_repro_ablation/run_hp_sweep.py \
+#       --data-dir <SEED-VII> --subject 1 --epochs 3 --max-configs 2 \
+#       --output-dir runs/hp_smoke
+#
+#   # Only the paper-faithful half:
+#   python experiments/maet_repro_ablation/run_hp_sweep.py \
+#       --data-dir <SEED-VII> --protocols paper_like ...
 
 import argparse
 import itertools
@@ -98,7 +101,8 @@ DIM_GRID = [32, 64]
 
 
 def grid_configs(max_configs=None):
-    """Yield (lr, wd, embed_dim) over the paper grid (lr-major, then wd, dim)."""
+    # Yield (lr, wd, embed_dim) across the paper grid, lr-major, then wd,
+    # then dim.
     combos = list(itertools.product(LR_GRID, WD_GRID, DIM_GRID))
     if max_configs is not None:
         combos = combos[:max_configs]
@@ -106,17 +110,18 @@ def grid_configs(max_configs=None):
 
 
 def unit_tag(lr, wd, dim, protocol):
-    """Stable filename-safe id for one (config, protocol) unit."""
+    # A stable, filename-safe id for one (config, protocol) unit. Stability
+    # matters here: it is what lets a re-run recognise finished work.
     return f"lr{lr:g}_wd{wd:g}_dim{dim}__{protocol}"
 
 
 def eval_config(subjects, config, device, protocol, seed, val_frac, variant):
-    """Run one config under one protocol over all subjects (4-fold CV each).
-
-    Returns a dict with mean/per-subject TEST accuracy and, for the clean
-    protocol, the mean/per-subject inner-VAL accuracy (recovered by evaluating
-    the best-val-restored model returned by train_one_fold).
-    """
+    # Run one config under one protocol across all subjects, 4-fold CV each.
+    #
+    # Returns a dict of mean and per-subject TEST accuracy. Under the clean
+    # protocol it also carries the mean and per-subject inner-VAL accuracy,
+    # recovered by evaluating the best-val-restored model that train_one_fold
+    # hands back.
     no_val = protocol == "paper_like"
     norm = "global_subject" if protocol == "paper_like" else "inner_train"
     use_amp = device.type == "cuda" and config.get("training", {}).get("use_amp", True)
@@ -208,7 +213,8 @@ def eval_config(subjects, config, device, protocol, seed, val_frac, variant):
 
 
 def summarise(out_dir):
-    """Aggregate all completed unit jsons into sweep_summary.json + console."""
+    # Roll every completed unit json up into sweep_summary.json, and print the
+    # same thing to the console.
     cfg_dir = os.path.join(out_dir, "configs")
     units = []
     if os.path.isdir(cfg_dir):

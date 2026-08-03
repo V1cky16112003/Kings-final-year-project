@@ -1,24 +1,24 @@
-"""
-Paper-equation MAET variant
-===========================
-A separate model variant for the reproducibility ablation. It is IDENTICAL to
-the official MAET (`src/models/maet/`) except for the changes listed in the
-paper equations that the official GitHub code does not implement:
-
-    1. Multi-View Embedding: v independent linear projections + one shared
-       sigmoid gate (paper Eqs. 1-3) instead of one shared projection + v gates.
-    2. Attention scale = 1 / sqrt(embed_dim) (paper Eq. 5) instead of the
-       official head_dim ** -0.5.
-    3. LayerScale disabled (plain residuals) — the gamma_1/gamma_2 layer-scale
-       trick is unreported in the paper.
-    4. Stochastic depth / DropPath disabled.
-    5. Dropout / attention dropout disabled unless explicitly overridden.
-
-Everything else — CLS tokens, type/positional embeddings, Adaptive+Mixture
-block routing, attention-based CLS fusion, classification heads, weight init —
-is reused verbatim from the official package (imported, never edited), so the
-ablation isolates exactly the five differences above.
-"""
+# The paper-equation MAET variant.
+#
+# A separate model variant for the reproducibility ablation. It is identical to
+# the official MAET in src/models/maet/ apart from five things the paper's
+# equations specify but the official GitHub code does not implement:
+#
+#     1. Multi-view embedding: v independent linear projections and one shared
+#        sigmoid gate (paper Eqs. 1-3), rather than one shared projection and v
+#        gates.
+#     2. Attention scale of 1 / sqrt(embed_dim) (paper Eq. 5), rather than the
+#        official head_dim ** -0.5.
+#     3. LayerScale off, so plain residuals. The gamma_1/gamma_2 layer-scale
+#        trick never appears in the paper.
+#     4. Stochastic depth and DropPath off.
+#     5. Dropout and attention dropout off unless explicitly overridden.
+#
+# Everything else is imported verbatim from the official package and never
+# edited: the CLS tokens, the type and positional embeddings, the
+# Adaptive+Mixture block routing, the attention-based CLS fusion, the
+# classification heads, the weight init. That is what lets the ablation isolate
+# exactly the five differences above and nothing else.
 
 import math
 
@@ -43,7 +43,7 @@ from experiments.maet_repro_ablation.paper_equation_maet.band_graph import (
 
 
 class PaperEquationMAET(nn.Module):
-    """MAET with the five paper-equation changes (see module docstring)."""
+    # MAET carrying the five paper-equation changes listed at the top of the file.
 
     def __init__(
         self,
@@ -93,7 +93,7 @@ class PaperEquationMAET(nn.Module):
         )
 
         # Feature C (16 Jul 2026): per-band spatial GNN tokenizer.
-        # Replaces eeg_transform entirely when enabled — outputs (B,5,embed_dim)
+        # Replaces eeg_transform entirely when enabled, outputs (B,5,embed_dim)
         # matching eeg_seq_len=num_views=5 so nothing downstream changes.
         self.band_graph = (
             BandGraphTokenizer(
@@ -238,23 +238,22 @@ class PaperEquationMAET(nn.Module):
         return self.head(fused)
 
     def forward(self, eeg=None, eye=None, alpha_=0):
-        """Returns {'logits': (B, C), 'probs': (B, C)} to match train_maet.py."""
+        # Returns {'logits': (B, C), 'probs': (B, C)}, matching train_maet.py.
         logits = self.forward_features(eeg, eye)
         probs = torch.softmax(logits, dim=-1)
         return {"logits": logits, "probs": probs}
 
 
 def build_paper_equation_maet(config: dict) -> PaperEquationMAET:
-    """Factory mirroring build_maet, but for the paper-equation variant.
-
-    The four regularisation knobs (dropout, attn-drop, drop-path, layer-scale)
-    are OFF by default and only re-enabled via an optional `model.paper_equation`
-    override block in the YAML, e.g.:
-
-        model:
-          paper_equation:
-            dropout: 0.1          # explicit override
-    """
+    # Mirrors build_maet, but builds the paper-equation variant.
+    #
+    # The four regularisation knobs (dropout, attn-drop, drop-path,
+    # layer-scale) default to off. Turning any of them back on takes an
+    # optional model.paper_equation override block in the YAML:
+    #
+    #     model:
+    #       paper_equation:
+    #         dropout: 0.1          # explicit override
     model_cfg = config.get("model", {})
     dataset_cfg = config.get("dataset", {})
     pe = model_cfg.get("paper_equation", {})  # optional explicit overrides

@@ -1,31 +1,32 @@
-"""
-Feature importance analysis via feature-group ablation (retrain per condition).
-
-Runs the full 4-fold CV evaluation under the honest protocol (block_size=64,
-paper_like) with each feature group zeroed out. Because the model is retrained
-for each condition the result is a fair accuracy-based feature importance, not
-an out-of-distribution inference artifact.
-
-Feature groups (7 conditions total):
-  full_multimodal   — baseline, all features
-  eeg_only          — eye features zeroed before training AND evaluation
-  eye_only          — EEG features zeroed before training AND evaluation
-  drop_band_delta   — EEG band 0 (δ, cols 0–61) zeroed
-  drop_band_theta   — EEG band 1 (θ, cols 62–123) zeroed
-  drop_band_alpha   — EEG band 2 (α, cols 124–185) zeroed
-  drop_band_beta    — EEG band 3 (β, cols 186–247) zeroed
-  drop_band_gamma   — EEG band 4 (γ, cols 248–309) zeroed
-
-Runtime: ~2 min/subject on A100 × 4 folds × 8 conditions × N subjects.
-Default: 5 representative subjects (1,5,7,12,14) — covers low/mid/high
-performers from the MAET honest baseline distribution.
-
-Usage:
-    python experiments/maet_repro_ablation/compute_feature_importance.py \\
-        --data-dir /scratch/prj/inf_emotion_recognition/DataSet/SEED-VII \\
-        --output-dir runs/feature_importance \\
-        --subject 1,5,7,12,14   # or pass 'all' for all 20
-"""
+# Feature importance by feature-group ablation, retraining for each condition.
+#
+# Runs the full 4-fold CV evaluation under the honest protocol (block_size=64,
+# paper_like) with one feature group zeroed at a time. Retraining per condition
+# is the point: it makes the result a fair accuracy-based importance rather
+# than an out-of-distribution inference artifact from feeding zeros to a model
+# that never saw them.
+#
+# The feature groups, 8 conditions in all:
+#   full_multimodal   baseline, everything present
+#   eeg_only          eye features zeroed before training AND evaluation
+#   eye_only          EEG features zeroed before training AND evaluation
+#   drop_band_delta   EEG band 0, delta, cols 0-61, zeroed
+#   drop_band_theta   EEG band 1, theta, cols 62-123, zeroed
+#   drop_band_alpha   EEG band 2, alpha, cols 124-185, zeroed
+#   drop_band_beta    EEG band 3, beta, cols 186-247, zeroed
+#   drop_band_gamma   EEG band 4, gamma, cols 248-309, zeroed
+#
+# Runtime is around 2 min/subject on an A100, times 4 folds, times 8
+# conditions, times however many subjects.
+#
+# The default is 5 representative subjects, 1, 5, 7, 12 and 14, chosen to cover
+# low, mid and high performers from the MAET honest baseline distribution.
+#
+# Usage:
+#     python experiments/maet_repro_ablation/compute_feature_importance.py \
+#         --data-dir /scratch/prj/inf_emotion_recognition/DataSet/SEED-VII \
+#         --output-dir runs/feature_importance \
+#         --subject 1,5,7,12,14   # or 'all' for all 20
 
 import argparse
 import json
@@ -72,16 +73,16 @@ DEFAULT_SUBJECTS = "1,3,7,12,14"
 
 
 # ---------------------------------------------------------------------------
-# Feature mask functions — applied after z-score normalisation
+# Feature mask functions, applied after z-score normalisation
 # ---------------------------------------------------------------------------
 
 def mask_eeg_only(eeg: np.ndarray, eye: np.ndarray):
-    """Zero eye; keep EEG."""
+    # Zero the eye features, keep the EEG.
     return eeg, np.zeros_like(eye)
 
 
 def mask_eye_only(eeg: np.ndarray, eye: np.ndarray):
-    """Zero EEG; keep eye."""
+    # Zero the EEG features, keep the eye.
     return np.zeros_like(eeg), eye
 
 
@@ -127,7 +128,7 @@ def build_block_ids(video_ids, block_size):
 
 
 def eval_condition(subjects, config, device, out_dir, condition_name, mask_fn, seed=42):
-    """Run full honest-protocol evaluation with optional feature masking."""
+    # Run the full honest-protocol evaluation, optionally masking a feature group.
     cond_dir = Path(out_dir) / condition_name
     cond_dir.mkdir(parents=True, exist_ok=True)
     result_path = cond_dir / "result.json"

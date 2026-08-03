@@ -1,13 +1,11 @@
-"""
-MAET — Multimodal Adaptive Emotion Transformer
-================================================
-Exact replication from the official MAET GitHub repository:
-    https://github.com/935963004/MAET
-
-From the paper:
-    "SEED-VII: A Multimodal Dataset of Six Basic Emotions with Continuous
-     Labels for Emotion Recognition", Jiang et al., IEEE TAFFC 2025.
-"""
+# MAET, the multimodal adaptive emotion transformer.
+#
+# Replicated line-for-line from the official repository at
+# https://github.com/935963004/MAET, so that any gap in the results is a
+# protocol difference rather than an architecture difference.
+#
+# The paper is "SEED-VII: A Multimodal Dataset of Six Basic Emotions with
+# Continuous Labels for Emotion Recognition", Jiang et al., IEEE TAFFC 2025.
 
 import torch
 import torch.nn as nn
@@ -19,11 +17,9 @@ from src.models.maet.transformer_blocks import Block
 
 
 class Fusion(nn.Module):
-    """
-    Attention-based fusion of EEG and Eye CLS tokens (Eq. 6-7 in the paper).
-    Projects each CLS token to a scalar score, softmax-normalizes, then
-    returns the weighted sum.
-    """
+    # Attention-based fusion of the EEG and Eye CLS tokens, equations 6 and 7
+    # in the paper. Each CLS token is projected down to a scalar score, the
+    # scores go through a softmax, and the result is the weighted sum.
     def __init__(self, dim):
         super().__init__()
         self.weight = nn.Parameter(torch.randn(dim, 1))
@@ -40,30 +36,30 @@ class Fusion(nn.Module):
 
 
 class MAET(nn.Module):
-    """
-    Multimodal Adaptive Emotion Transformer (official exact replication).
-
-    Args:
-        eeg_dim:                 EEG feature dimension (310 for SEED-VII)
-        eye_dim:                 Eye feature dimension (33 for SEED-VII)
-        num_classes:             Number of emotion classes (7 for SEED-VII)
-        embed_dim:               Transformer embedding dimension d_e
-        depth:                   Total transformer depth (La + Lm)
-        eeg_seq_len:             Number of EEG view tokens v
-        eye_seq_len:             Number of Eye view tokens v
-        num_heads:               Number of MHSA heads
-        mlp_ratio:               FFN hidden dim multiplier
-        qkv_bias:                Whether to use q/v bias (BEiT-style)
-        drop_rate:               Dropout rate
-        attn_drop_rate:          Attention dropout rate
-        drop_path_rate:          Stochastic depth max rate
-        layer_scale_init_values: Init value for layer scale (None to disable)
-        mixffn_start_layer_index: Layer index from which Mix-FFN is used (Mixture blocks)
-        domain_generalization:   Whether to enable domain adversarial training
-        num_domains:             Number of domains for adversarial head
-        prompt:                  Whether to enable prompt tuning
-        prompt_len:              Number of prompt tokens
-    """
+    # The multimodal adaptive emotion transformer, replicating the official
+    # implementation exactly.
+    #
+    # Args:
+    #     eeg_dim:                 EEG feature dimension, 310 for SEED-VII
+    #     eye_dim:                 eye feature dimension, 33 for SEED-VII
+    #     num_classes:             number of emotion classes, 7 for SEED-VII
+    #     embed_dim:               transformer embedding dimension d_e
+    #     depth:                   total transformer depth, La + Lm
+    #     eeg_seq_len:             number of EEG view tokens, v
+    #     eye_seq_len:             number of eye view tokens, v
+    #     num_heads:               number of MHSA heads
+    #     mlp_ratio:               FFN hidden dim multiplier
+    #     qkv_bias:                whether to use q/v bias, BEiT-style
+    #     drop_rate:               dropout rate
+    #     attn_drop_rate:          attention dropout rate
+    #     drop_path_rate:          stochastic depth max rate
+    #     layer_scale_init_values: layer scale init, None disables it
+    #     mixffn_start_layer_index: first layer index using Mix-FFN, i.e. where
+    #                              the Mixture blocks begin
+    #     domain_generalization:   whether to turn on domain adversarial training
+    #     num_domains:             number of domains for the adversarial head
+    #     prompt:                  whether to turn on prompt tuning
+    #     prompt_len:              number of prompt tokens
 
     def __init__(
         self,
@@ -260,14 +256,11 @@ class MAET(nn.Module):
             return logits, domain_output
 
     def forward(self, eeg=None, eye=None, alpha_=0):
-        """
-        Compatibility forward. Returns a dict with 'logits' and 'probs'
-        to match the train_maet.py training loop.
-
-        Args:
-            eeg:   (B, 310) EEG features  — or None
-            eye:   (B, 33)  Eye features  — or None
-        """
+        # Compatibility forward. Hands back a dict with 'logits' and 'probs',
+        # which is the shape the train_maet.py training loop expects.
+        #
+        # eeg is (B, 310) EEG features, or None.
+        # eye is (B, 33) eye features, or None.
         logits, domain_output = self.forward_features(eeg, eye, alpha_)
         probs = torch.softmax(logits, dim=-1)
         result = {"logits": logits, "probs": probs}
@@ -277,7 +270,7 @@ class MAET(nn.Module):
 
 
 def build_maet(config: dict) -> MAET:
-    """Factory function to build MAET from a YAML config dict."""
+    # Build a MAET from a YAML config dict.
     model_cfg = config.get("model", {})
     dataset_cfg = config.get("dataset", {})
 

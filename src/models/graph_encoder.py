@@ -1,15 +1,13 @@
-"""
-Dynamic Graph Encoder
-=====================
-Graph Convolutional Network with learnable adjacency matrix
-and dual attention (spatial + frequency) for EEG channels.
-
-Supports 14-channel (PHYMER/Emotiv), 32-channel (MultiPhysio-HRC),
-and 62-channel (SEED-VII) EEG montages.
-
-Inspired by: DAMGCN (Chen et al. 2024, 99.42% on SEED)
-             DGCNN (Song et al. 2020)
-"""
+# Dynamic graph encoder.
+#
+# A graph convolutional network over EEG channels. The adjacency matrix is
+# learned rather than fixed, and there is attention over two axes: spatial
+# (which channels matter) and frequency (which bands matter).
+#
+# Handles the 14-channel PHYMER/Emotiv montage, the 32-channel
+# MultiPhysio-HRC one, and the 62-channel SEED-VII one.
+#
+# Follows DAMGCN (Chen et al. 2024, 99.42% on SEED) and DGCNN (Song et al. 2020).
 
 import math
 from typing import Dict, Optional, Tuple
@@ -20,7 +18,7 @@ import torch.nn.functional as F
 
 
 class GraphConvLayer(nn.Module):
-    """Single graph convolution layer: X' = σ(A · X · W + b)."""
+    # One graph convolution layer: X' = σ(A · X · W + b).
 
     def __init__(self, in_features: int, out_features: int, bias: bool = True):
         super().__init__()
@@ -34,13 +32,9 @@ class GraphConvLayer(nn.Module):
             nn.init.zeros_(self.bias)
 
     def forward(self, x: torch.Tensor, adj: torch.Tensor) -> torch.Tensor:
-        """
-        Args:
-            x: Node features (batch, num_nodes, in_features)
-            adj: Adjacency matrix (batch, num_nodes, num_nodes) or (num_nodes, num_nodes)
-        Returns:
-            Updated node features (batch, num_nodes, out_features)
-        """
+        # x is node features, (batch, num_nodes, in_features).
+        # adj is either (batch, num_nodes, num_nodes) or (num_nodes, num_nodes).
+        # Returns updated node features, (batch, num_nodes, out_features).
         support = torch.matmul(x, self.weight)  # (batch, N, out)
         if adj.dim() == 2:
             adj = adj.unsqueeze(0)  # (1, N, N)
@@ -51,7 +45,8 @@ class GraphConvLayer(nn.Module):
 
 
 class SpatialAttention(nn.Module):
-    """Attention over EEG channels — learns which brain regions matter most."""
+    # Attention over EEG channels, so the model can learn which brain regions
+    # carry the most signal.
 
     def __init__(self, node_dim: int):
         super().__init__()
@@ -62,13 +57,9 @@ class SpatialAttention(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-        """
-        Args:
-            x: (batch, num_nodes, dim)
-        Returns:
-            weighted: (batch, dim) — attention-pooled graph embedding
-            weights: (batch, num_nodes) — per-channel attention weights
-        """
+        # x is (batch, num_nodes, dim). Returns two things:
+        #   weighted: (batch, dim), the attention-pooled graph embedding
+        #   weights:  (batch, num_nodes), the per-channel attention weights
         scores = self.attn(x).squeeze(-1)       # (batch, N)
         weights = F.softmax(scores, dim=-1)      # (batch, N)
         weighted = torch.bmm(
@@ -78,7 +69,8 @@ class SpatialAttention(nn.Module):
 
 
 class FrequencyAttention(nn.Module):
-    """Attention over frequency bands — learns which EEG bands matter most."""
+    # Same idea as SpatialAttention, but over the five frequency bands instead
+    # of the channels.
 
     def __init__(self, num_bands: int = 5, band_dim: int = 1):
         super().__init__()
@@ -90,13 +82,8 @@ class FrequencyAttention(nn.Module):
         self.num_bands = num_bands
 
     def forward(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-        """
-        Args:
-            x: (batch, num_bands, band_dim) — per-band features
-        Returns:
-            weighted: (batch, band_dim)
-            weights: (batch, num_bands)
-        """
+        # x is per-band features, (batch, num_bands, band_dim).
+        # Returns weighted (batch, band_dim) and weights (batch, num_bands).
         scores = self.attn(x).squeeze(-1)
         weights = F.softmax(scores, dim=-1)
         weighted = torch.bmm(weights.unsqueeze(1), x).squeeze(1)
@@ -104,15 +91,13 @@ class FrequencyAttention(nn.Module):
 
 
 class DynamicGraphEncoder(nn.Module):
-    """
-    Dynamic Graph Convolutional Network for EEG signals.
-
-    Key features:
-    - Learnable adjacency matrix (discovers channel correlations)
-    - 3 GCN layers with residual connections
-    - Dual attention: spatial (channels) + frequency (bands)
-    - Graph-level readout via attention pooling
-    """
+    # Dynamic graph convolutional network for EEG.
+    #
+    # The adjacency matrix is a free parameter, so the network works out the
+    # channel correlations itself instead of being handed a fixed montage
+    # graph. On top of that sit three GCN layers with residual connections,
+    # attention over channels and over bands, and an attention-pooled readout
+    # that collapses the graph to a single vector.
 
     def __init__(
         self,
@@ -130,19 +115,20 @@ class DynamicGraphEncoder(nn.Module):
         self.hidden_dim = hidden_dim
         self.use_dual_attention = use_dual_attention
 
-        # ── Learnable adjacency matrix ──
+        # Learnable adjacency matrix
         if learnable_adjacency:
-            # Initialise as identity + small noise (will be learned)
+            # Start from the identity plus a little noise, then let training
+            # move it wherever it wants.
             init_adj = torch.eye(num_channels) + 0.1 * torch.randn(num_channels, num_channels)
             self.adjacency = nn.Parameter(init_adj)
         else:
             self.register_buffer("adjacency", torch.eye(num_channels))
 
-        # ── GCN layers with residual connections ──
+        # GCN layers with residual connections
         dims = [node_feature_dim] + [hidden_dim] * num_gcn_layers
         self.gcn_layers = nn.ModuleList()
         self.gcn_norms = nn.ModuleList()
-        self.gcn_projections = nn.ModuleList()  # For residual when dims differ
+        self.gcn_projections = nn.ModuleList()  # needed for the residual when dims differ
 
         for i in range(num_gcn_layers):
             self.gcn_layers.append(GraphConvLayer(dims[i], dims[i + 1]))
@@ -155,14 +141,14 @@ class DynamicGraphEncoder(nn.Module):
         self.dropout = nn.Dropout(dropout)
         self.activation = nn.GELU()
 
-        # ── Dual attention ──
+        # Attention over channels, and optionally over bands too
         self.spatial_attention = SpatialAttention(hidden_dim)
         if use_dual_attention:
             self.frequency_attention = FrequencyAttention(
                 num_bands=num_frequency_bands, band_dim=hidden_dim
             )
 
-        # ── Final projection ──
+        # Final projection
         out_dim = hidden_dim * 2 if use_dual_attention else hidden_dim
         self.output_proj = nn.Sequential(
             nn.Linear(out_dim, hidden_dim),
@@ -171,10 +157,9 @@ class DynamicGraphEncoder(nn.Module):
         )
 
     def _get_normalised_adjacency(self) -> torch.Tensor:
-        """Normalise the adjacency matrix (symmetry + row-normalisation)."""
-        # Make symmetric
+        # Make the learned adjacency usable: symmetrise it, then row-normalise.
         adj = (self.adjacency + self.adjacency.T) / 2.0
-        # ReLU to ensure non-negative
+        # ReLU keeps the weights non-negative
         adj = F.relu(adj)
         # Add self-loops
         adj = adj + torch.eye(self.num_channels, device=adj.device)
@@ -189,19 +174,15 @@ class DynamicGraphEncoder(nn.Module):
         node_features: torch.Tensor,
         return_attention: bool = False,
     ) -> Dict[str, torch.Tensor]:
-        """
-        Args:
-            node_features: (batch, num_channels, node_feature_dim)
-                           e.g. 5 DE band features per channel
-            return_attention: Whether to return attention weights
-
-        Returns:
-            Dict with:
-                'embedding': (batch, hidden_dim) — graph-level embedding
-                'adjacency': (num_channels, num_channels) — learned adjacency
-                'spatial_attention': (batch, num_channels) — per-channel weights
-                'frequency_attention': (batch, num_bands) — per-band weights
-        """
+        # node_features is (batch, num_channels, node_feature_dim), so for
+        # SEED-VII that is the 5 DE band features per channel.
+        # return_attention controls whether the attention weights come back.
+        #
+        # The returned dict holds:
+        #   'embedding':           (batch, hidden_dim), the graph-level vector
+        #   'adjacency':           (num_channels, num_channels), what was learned
+        #   'spatial_attention':   (batch, num_channels), per-channel weights
+        #   'frequency_attention': (batch, num_bands), per-band weights
         adj = self._get_normalised_adjacency()
         x = node_features  # (batch, N, F)
 
@@ -214,16 +195,17 @@ class DynamicGraphEncoder(nn.Module):
             x = norm(x)
             x = self.activation(x)
             x = self.dropout(x)
-            x = x + residual  # Residual connection
+            x = x + residual  # residual connection
 
-        # Spatial attention readout
+        # Pool the graph down to one vector
         spatial_embed, spatial_weights = self.spatial_attention(x)
 
         result = {"adjacency": adj.detach()}
 
         if self.use_dual_attention:
-            # Frequency attention: reshape to (batch, bands, hidden_dim)
-            # Treat groups of features as "bands" for attention
+            # Reshape to (batch, bands, hidden_dim) for the band attention.
+            # There is no real band axis left at this point, so groups of
+            # channels stand in as "bands".
             n_bands = min(5, x.shape[1])
             band_size = x.shape[1] // n_bands
             band_features = []

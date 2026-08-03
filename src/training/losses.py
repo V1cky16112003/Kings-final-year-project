@@ -1,8 +1,5 @@
-"""
-Loss Functions
-==============
-Focal, Evidential classification/regression, Combined — with label smoothing.
-"""
+# Loss functions: focal, evidential (both the classification and regression
+# flavours), and a combined wrapper. Label smoothing is supported throughout.
 
 import torch
 import torch.nn as nn
@@ -11,7 +8,8 @@ from typing import Dict, Optional
 
 
 class FocalLoss(nn.Module):
-    """Focal Loss for class imbalance. FL = -α(1-p_t)^γ log(p_t)."""
+    # Focal loss, for when the classes are imbalanced.
+    # FL = -α(1-p_t)^γ log(p_t).
 
     def __init__(self, alpha: float = 0.25, gamma: float = 2.0,
                  class_weights: Optional[torch.Tensor] = None,
@@ -45,7 +43,7 @@ class FocalLoss(nn.Module):
 
 
 class EvidentialClassificationLoss(nn.Module):
-    """Dirichlet NLL + KL regulariser with annealing."""
+    # Dirichlet NLL plus a KL regulariser, annealed in over training.
 
     def __init__(self, num_classes: int = 7, lambda_kl: float = 0.1,
                  annealing_epochs: int = 10):
@@ -91,7 +89,7 @@ class EvidentialClassificationLoss(nn.Module):
 
 
 class EvidentialRegressionLoss(nn.Module):
-    """NIG NLL + error-based regulariser."""
+    # NIG NLL plus a regulariser driven by the prediction error.
 
     def __init__(self, lambda_reg: float = 0.1):
         super().__init__()
@@ -111,7 +109,7 @@ class EvidentialRegressionLoss(nn.Module):
 
 
 class CombinedLoss(nn.Module):
-    """Weighted combination of task + uncertainty losses."""
+    # Weighted sum of the task loss and the uncertainty loss.
 
     def __init__(self, task_loss, uncertainty_loss=None,
                  task_weight=1.0, uncertainty_weight=0.1):

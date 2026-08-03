@@ -24,13 +24,13 @@ context per split boundary. Paired Wilcoxon tests confirm the leakage effect acr
 all 20 subjects ($W=0$, $p < 2\times10^{-6}$, Cohen's $d = 3.72$).
 
 A leakage-robustness study evaluates three mechanistically independent approaches
---- self-supervised masked-feature pretraining, the DAMS-GCT graph-convolutional
-model, and an intensity-aware MAET variant --- all under the honest protocol. All
+(self-supervised masked-feature pretraining, the DAMS-GCT graph-convolutional
+model, and an intensity-aware MAET variant), all under the honest protocol. All
 three produce null results and converge in the \SIrange{42}{48}{\percent} range,
 confirming that the honest ceiling of \SIrange{53}{58}{\percent} is a property of
 the differential-entropy feature set and the clip-level evaluation protocol, not of
 the model architecture. Protocol-induced inflation is $+23.19$\,pp for MAET and
-$+22.82$\,pp for DAMS-GCT --- near-identical across architecturally unrelated
+$+22.82$\,pp for DAMS-GCT, near-identical across architecturally unrelated
 models, reinforcing the partitioning-scheme diagnosis.
 
 External validation on MultiPhysio-HRC (44 participants, industrial
@@ -38,11 +38,10 @@ human--robot-collaboration stress task, dry EEG without LDS smoothing) confirms
 that the leakage mechanism generalises beyond SEED-VII: window-level splitting
 again inflates accuracy by \SI{13.81}{pp} ($p = 1.15\times10^{-8}$, $d = 1.115$).
 The sharp cliff does not reproduce on this dataset, consistent with LDS smoothing
-amplifying rather than creating within-trial temporal redundancy. Most strikingly,
-the honest result on MultiPhysio-HRC is a null (\SI{63.88}{\percent} against a
-majority-class floor of \SI{61.56}{\percent}, $p = 0.448$): leakage can
-manufacture an apparently strong classifier from a dataset where the model has no
-genuine discriminative power.
+amplifying rather than creating within-trial temporal redundancy. The honest result
+on MultiPhysio-HRC is a null (\SI{63.88}{\percent} against a majority-class floor
+of \SI{61.56}{\percent}, $p = 0.448$): leakage can manufacture an apparently
+strong classifier from a dataset where the model has no genuine discriminative power.
 
 The dissertation's practical output includes a full reproduction guide and a
 consolidated codebase with pinned seeds and documented evaluation paths. The central contribution

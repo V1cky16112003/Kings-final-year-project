@@ -1,8 +1,7 @@
-"""CPU-only shape tests for the band_graph variant.
-
-Run from the repo root:
-    python -m pytest tests/maet_repro_ablation/test_band_graph_variant.py -v
-"""
+# CPU-only shape tests for the band_graph variant.
+#
+# Run from the repo root:
+#     python -m pytest tests/maet_repro_ablation/test_band_graph_variant.py -v
 
 import torch
 import pytest
@@ -69,7 +68,8 @@ def test_full_maet_band_graph_forward():
 
 
 def test_band_graph_does_not_affect_baseline():
-    """Disabling band_graph must produce the same graph as the default (no regression)."""
+    # Turning band_graph off has to give back the same graph as the default,
+    # otherwise the flag has quietly changed the baseline.
     config_base = {
         "model": {"eeg_dim": EEG_DIM, "eye_dim": EYE_DIM, "embed_dim": EMBED_DIM},
         "dataset": {"num_classes": NUM_CLASSES},

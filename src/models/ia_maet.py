@@ -1,4 +1,5 @@
-"""Intensity-Aware MAET: canonical MAET + optional auxiliary intensity head."""
+# Intensity-Aware MAET: the canonical MAET with an optional auxiliary
+# intensity head bolted on.
 import torch
 import torch.nn as nn
 from src.models.maet import MAET
@@ -30,7 +31,8 @@ class IAMAET(MAET):
         return out
 
 def build_ia_maet(config, aux_intensity=True):
-    """Mirror build_maet's EXACT kwargs."""
+    # Mirrors build_maet's kwargs exactly. Keep the two in step, otherwise the
+    # IA variant stops being a like-for-like comparison.
     m = config.get("model", {})
     d = config.get("dataset", {})
     return IAMAET(

@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""
-Extract LaBraM-Base CLS-token embeddings from SEED-VII EEG_preprocessed clips.
-
-For each 1-second window (62 channels × 200 samples) of each clip, we forward
-through frozen LaBraM-Base and take the mean-pooled patch token output (200-dim).
-Output: labram_features/N.mat  with keys '1'..'80', shape (T_windows, 200).
-This is a drop-in for EEG_features/ DE features (T, 310) — only the dim changes.
-
-Usage:
-    python extract_labram_features.py \\
-        --data-dir /scratch/prj/inf_emotion_recognition/DataSet/SEED-VII \\
-        --labram-dir /users/k25033735/Kings_Final_Year_Project_Sync/LaBraM \\
-        --output-dir /scratch/prj/inf_emotion_recognition/DataSet/SEED-VII/labram_features \\
-        --device cuda
-"""
+# Extract LaBraM-Base CLS-token embeddings from the SEED-VII
+# EEG_preprocessed clips.
+#
+# Every 1-second window (62 channels by 200 samples) of every clip goes through
+# a frozen LaBraM-Base, and what comes out is the mean-pooled patch token, 200
+# dimensions. The result lands in labram_features/N.mat with keys '1'..'80',
+# each (T_windows, 200).
+#
+# That is a drop-in for the DE features in EEG_features/, which are (T, 310).
+# Only the dimension changes.
+#
+# Usage:
+#     python extract_labram_features.py \
+#         --data-dir /scratch/prj/inf_emotion_recognition/DataSet/SEED-VII \
+#         --labram-dir /users/k25033735/Kings_Final_Year_Project_Sync/LaBraM \
+#         --output-dir /scratch/prj/inf_emotion_recognition/DataSet/SEED-VII/labram_features \
+#         --device cuda
 
 import argparse
 import json
@@ -42,10 +44,11 @@ SEED7_CH = [
 
 
 def build_input_chans(labram_dir: str):
-    """Return the input_chans list for the 62 SEED-VII channels."""
-    # Read standard_1020 without importing utils (which needs tensorboardX / h5py)
+    # Build the input_chans list for the 62 SEED-VII channels.
+    # Read standard_1020 without importing utils, which drags in tensorboardX
+    # and h5py that we do not otherwise need.
     import importlib.util, types
-    # Minimal stub so utils.py can be partially evaluated
+    # A minimal stub, just enough for utils.py to be partially evaluated
     stub = types.ModuleType("utils_stub")
     spec = importlib.util.spec_from_file_location(
         "labram_utils", os.path.join(labram_dir, "utils.py")
@@ -67,7 +70,7 @@ def build_input_chans(labram_dir: str):
 
 
 def load_labram(labram_dir: str, checkpoint: str, device: torch.device):
-    """Load frozen LaBraM-Base from checkpoint."""
+    # Load LaBraM-Base from a checkpoint, frozen.
     sys.path.insert(0, labram_dir)
     import modeling_finetune as labram_models  # noqa: F401
     import timm
@@ -93,7 +96,7 @@ def load_labram(labram_dir: str, checkpoint: str, device: torch.device):
 def extract_subject(subject_id: int, preprocessed_dir: str, labram,
                     input_chans_t: torch.Tensor, device: torch.device,
                     batch_size: int = 256) -> dict:
-    """Extract LaBraM embeddings for all clips of one subject."""
+    # Extract LaBraM embeddings for every clip belonging to one subject.
     mat_path = os.path.join(preprocessed_dir, f"{subject_id}.mat")
     m = sio.loadmat(mat_path)
 
@@ -128,7 +131,7 @@ def extract_subject(subject_id: int, preprocessed_dir: str, labram,
                     input_chans=input_chans_t,
                     return_patch_tokens=True,
                 )               # (B, n_channels, embed_dim) or (B, n_channels*n_patches, 200)
-                emb = emb.mean(dim=1)   # (B, 200) — average over channel-patch tokens
+                emb = emb.mean(dim=1)   # (B, 200), average over channel-patch tokens
             embeddings.append(emb.cpu().numpy())
         results[key] = np.concatenate(embeddings, axis=0)  # (n_windows, 200)
 

@@ -1,32 +1,31 @@
-"""
-Temporal-context features for Feature A (within-block first-order delta).
-
-DE-EEG windows within the same clip are temporally consecutive (LDS-smoothed),
-so the first-order difference w[t] - w[t-1] encodes the direction of emotional
-change.  We compute this within each block, zeroing the boundary window (first
-window of each block), so the block-level train/test split semantics are
-preserved — no cross-block information is introduced.
-
-The augmented feature is [eeg_norm, delta_eeg] → shape (N, 2*D).
-"""
+# Temporal-context features for feature A, the within-block first-order delta.
+#
+# DE-EEG windows inside the same clip are temporally consecutive and
+# LDS-smoothed, so the first-order difference w[t] - w[t-1] carries the
+# direction of emotional change.
+#
+# The delta is computed within each block, with the first window of every block
+# zeroed. That boundary handling is the important part: it keeps the
+# block-level train/test split semantics intact, so no information crosses a
+# block boundary.
+#
+# The augmented feature is [eeg_norm, delta_eeg], shape (N, 2*D).
 
 import numpy as np
 
 
 def compute_temporal_delta(eeg_norm: np.ndarray, block_ids: np.ndarray) -> np.ndarray:
-    """Augment EEG windows with within-block first-order temporal delta.
-
-    Args:
-        eeg_norm: (N, D) z-scored EEG features.
-        block_ids: (N,) integer block IDs; same block = same contiguous temporal
-                   group (assigned in order by build_block_ids, so indices within
-                   a block are already sorted ascending).
-
-    Returns:
-        (N, 2*D) array: [eeg_norm | delta_eeg] concatenated along axis 1.
-        The first window of every block has delta=0 (no prior window in that
-        block).
-    """
+    # Augment the EEG windows with a within-block first-order temporal delta.
+    #
+    # Args:
+    #     eeg_norm: (N, D) z-scored EEG features.
+    #     block_ids: (N,) integer block IDs. Windows sharing a block are one
+    #                contiguous temporal group. build_block_ids assigns them in
+    #                order, so indices within a block already run ascending.
+    #
+    # Returns an (N, 2*D) array, [eeg_norm | delta_eeg] concatenated along axis
+    # 1. The first window of each block gets delta=0, since there is no prior
+    # window inside that block to difference against.
     delta = np.zeros_like(eeg_norm)
     for bid in np.unique(block_ids):
         idxs = np.where(block_ids == bid)[0]

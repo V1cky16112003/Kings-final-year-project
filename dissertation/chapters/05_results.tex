@@ -222,7 +222,7 @@ exactly how a leakage artefact behaves.
 \section{Statistical Validation of the Leakage Effect}
 \label{sec:res-stats}
 
-To confirm that the key comparisons above are not artefacts of small-sample noise,
+To confirm that these comparisons are not artefacts of small-sample noise,
 all protocol and model contrasts were subjected to paired Wilcoxon signed-rank tests
 using the 20 per-subject accuracy values as paired observations, with Bonferroni
 correction for four comparisons ($\alpha_{\text{corrected}} = 0.0125$).
@@ -253,10 +253,10 @@ DAMS-GCT (\SI{44.03}{\percent}; $W=39$, $p=0.012$, $d=0.64$; 95\,\% CI:
 $[{+}1.35,\,{+}7.10]$\,pp), confirming the DAMS-GCT null as a genuine performance
 shortfall. Under the leaky protocol, MAET (\SI{71.45}{\percent}) also significantly
 outperforms DAMS-GCT (\SI{66.85}{\percent}; $W=10$, $p=8.20\times10^{-5}$,
-$d=1.14$; 95\,\% CI: $[{+}2.95,\,{+}6.38]$\,pp). Crucially, the leakage-induced
+$d=1.14$; 95\,\% CI: $[{+}2.95,\,{+}6.38]$\,pp). The leakage-induced
 inflation is $+23.19$\,pp for MAET, $+22.82$\,pp for DAMS-GCT, and
 \SIrange{24.4}{25.4}{pp} for the four Intensity-Aware MAET variants (honest:
-\SIrange{47.1}{48.4}{\percent}; leaky: \SIrange{72.4}{72.8}{\percent}) --- all
+\SIrange{47.1}{48.4}{\percent}; leaky: \SIrange{72.4}{72.8}{\percent}), all
 within \SI{2.5}{pp} of one another despite the models being architecturally
 unrelated. This convergence is a further diagnostic: the inflated accuracy is a
 property of the data-partitioning scheme, not of any particular architectural
@@ -528,16 +528,15 @@ third of SEED-VII's \SI{46.60}{pp} (\SI{53.40}{\percent} to \SI{100.00}{\percent
 and the curve descends as a smooth monotonic ramp: no adjacent block sizes differ by
 more than \SI{5.34}{pp}, against the \SI{23}{pp} step between $b=44$ and $b=64$
 (Section~\ref{sec:res-cliff}). LDS smoothing therefore does not create leakage but
-strongly amplifies it, and the cliff --- the feature that made \SI{71.28}{\percent}
-reproducible at one fragile operating point --- appears to be a signature of
+strongly amplifies it, and the cliff (the feature that made \SI{71.28}{\percent}
+reproducible at one fragile operating point) appears to be a signature of
 temporal smoothing rather than of within-trial windowing in general.
 
-Third, and most consequential, \textit{the honest result is indistinguishable from
-the floor}: \SI{63.88}{\percent} against \SI{61.56}{\percent}, a difference of
+Third, \textit{the honest result is indistinguishable from the floor}: \SI{63.88}{\percent} against \SI{61.56}{\percent}, a difference of
 \SI{2.32}{pp} that does not survive testing ($p=0.448$, $d=0.179$, 95\% CI
 $[-1.63, +6.28]$\,pp; 23 of 44 above the floor, 21 below). Under an honest protocol
 these features carry no detectable information about state anxiety, yet the
-identical model under a window-level split returns \SI{77.69}{\percent} --- a figure
+identical model under a window-level split returns \SI{77.69}{\percent}, a figure
 that would read as a solid positive result in isolation. Leakage here does not
 exaggerate a real effect, as on SEED-VII where roughly \SI{53}{\percent} of genuine
 signal exists; it manufactures one from a null. That is a materially stronger
@@ -571,7 +570,7 @@ each participant against the cohort-mean floor rather than their own.
 sweep points fall in the region where SEED-VII's cliff occurs (\SI{160}{\second} and
 the \SI{239}{\second} trial mean), so a sharper transition at finer resolution cannot
 be excluded, and the smoothing explanation should be read as consistent with the
-evidence rather than established by it --- which is why
+evidence rather than established by it, which is why
 Section~\ref{sec:conc-future} proposes a SEED-family audit to test it directly.
 \textit{The cohort:} of 52 Day-1 participants, the join against the label table
 recovered 732 of 824 trials (\SI{88.8}{\percent}), with the remainder lost to
