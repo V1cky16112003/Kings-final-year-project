@@ -30,6 +30,14 @@
 \input{glyphtounicode}
 \pdfgentounicode=1
 
+% For the same reason, keep every glyph out of the TS1 text-companion font: this
+% installation ships tcrm* only as METAFONT bitmaps, so any TS1 character is
+% embedded as a Type 3 font with no Unicode mapping and vanishes from extracted
+% text. The itemize bullet and the section sign are the only two TS1 glyphs this
+% document would otherwise use. The bullet is redirected to CMSY (Type 1) here;
+% the section sign is written as \ensuremath{\mathsection} at each use site.
+\renewcommand{\labelitemi}{\ensuremath{\bullet}}
+
 % ---- Maths ----
 \usepackage{amsmath}
 \usepackage{amssymb}
@@ -84,9 +92,9 @@ and an Honest Leak-Free Baseline\par}
 
 \vspace{2.5cm}
 
-{\large Word count (main body): [WORD COUNT]\par}
+{\large Word count (main body): 13,829\par}
 \vspace{0.5cm}
-{\large Submission date: [SUBMISSION DATE]\par}
+{\large Submission date: 4 August 2026\par}
 
 \vfill
 
@@ -102,28 +110,39 @@ for the degree of MSc Data Science.\par}
 
 \input{chapters/00_abstract}
 
+\input{chapters/00_originality_avowal}
+
 \input{chapters/00_acknowledgements}
 
 \tableofcontents
 \listoffigures
+\addcontentsline{toc}{chapter}{List of Figures}
 \listoftables
+\addcontentsline{toc}{chapter}{List of Tables}
 
 % ---- Nomenclature (alphabetical glossary) ----
 \chapter*{Nomenclature}
 \addcontentsline{toc}{chapter}{Nomenclature}
 \begin{description}
+  \item[BCS]  British Computer Society
+  \item[CI]   Confidence interval
+  \item[CLS]  Classification token
   \item[CV]   Cross-validation
   \item[DAMS-GCT] Dual-stream Adaptive Masked Self-supervised Graph Convolutional Transformer
   \item[DE]   Differential entropy
   \item[ECE]  Expected calibration error
   \item[EEG]  Electroencephalography
   \item[GCN]  Graph convolutional network
+  \item[HRC]  Human--robot collaboration
   \item[IA-MAET] Intensity-Aware Multimodal Adaptive Emotion Transformer
+  \item[IET]  Institution of Engineering and Technology
   \item[LDS]  Linear dynamical system
   \item[LSEP] Legal, social, ethical and professional (issues)
   \item[MAET] Multimodal Adaptive Emotion Transformer
   \item[MC]   Monte Carlo
+  \item[MLP]  Multi-layer perceptron
   \item[MSE]  Mean squared error
+  \item[NLP]  Natural language processing
   \item[pp]   Percentage points
   \item[SEED-VII] SJTU Emotion EEG Dataset (seven-class edition)
   \item[SSL]  Self-supervised learning

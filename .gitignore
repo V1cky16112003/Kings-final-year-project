@@ -62,3 +62,7 @@ Project Backup files/
 
 # Graphify-generated knowledge graph (regenerable via `graphify update .`)
 graphify-out/
+
+# Large HPC evidence archive + submission zip (too large for git, exceeds GitHub 100MB blob limit)
+dissertation_code_submission/hpc_evidence/
+/dissertation_submission.zip

@@ -36,7 +36,8 @@ established, differing only in the strictness of their preprocessing and model
 selection.
 
 The \textbf{headline honest baseline}, using the paper-faithful protocol (global
-per-subject $z$-score matching the source paper's \S V-D, fixed 200 epochs, no early
+per-subject $z$-score matching the source paper's \ensuremath{\mathsection}\,V-D,
+fixed 200 epochs, no early
 stopping), is \SI{53.40}{\percent} $\pm$ \SI{9.77}{\percent}. The
 \textbf{robustness-check footnote}, using the fully train/test-isolated protocol
 (train-only $z$-score with validation-based early stopping, averaged over three
@@ -384,7 +385,7 @@ spanning four evaluation arms and three unrelated mechanisms, the best of them s
 
 To establish which features the model relies on under the honest protocol, a
 retrain-based feature-ablation study was conducted on five representative subjects
-(1, 3, 7, 12, 14 — spanning low, mid and high honest-protocol performers) using
+(1, 3, 7, 12, 14, spanning low, mid and high honest-protocol performers) using
 the same block-size-64 paper-faithful evaluation. Each condition zeroes a feature
 group before both training and evaluation, so the model is retrained on degraded
 inputs; this avoids out-of-distribution inference artefacts and provides a fair,
@@ -396,7 +397,9 @@ one at a time (Table~\ref{tab:feature-importance}).
     \centering
     \caption{Feature-ablation accuracy on five subjects under the honest protocol
     (block size~64, paper-faithful, seed~42). ``Drop'' is the accuracy reduction
-    relative to the full-multimodal baseline of \SI{50.95}{\percent}.}
+    relative to the full-multimodal baseline of \SI{50.95}{\percent}. Each condition is
+    named for the modality retained, so ``EEG only'' is the run with eye features
+    removed and its drop measures the cost of losing eye.}
     \label{tab:feature-importance}
     \begin{tabular}{lS[table-format=2.2]S[table-format=+1.2]S[table-format=2.2]}
         \toprule
@@ -416,8 +419,8 @@ one at a time (Table~\ref{tab:feature-importance}).
     \end{tabular}
 \end{table}
 
-\textit{Both modalities genuinely contribute} under the honest protocol. Removing EEG
-costs 8.15 percentage points and removing eye features costs 6.76, both well above
+\textit{Both modalities genuinely contribute} under the honest protocol. Removing eye
+features costs 8.15 percentage points and removing EEG costs 6.76, both well above
 the per-subject noise floor at $n=5$, so the model is not covertly unimodal and the
 fusion earns its place. \textit{No individual DE frequency band is critical},
 however. The largest single-band effect is 1.46 percentage points (gamma), two of the
@@ -555,10 +558,8 @@ explanation, and the partial-leakage sweep (Section~\ref{sec:res-cliff}) made th
 identification quantitative by reproducing \SI{71.28}{\percent} to within 0.17
 percentage points at a single fragile operating point. The Phase-2 nulls
 (Section~\ref{sec:res-phase2}) closed the chain, with three mechanistically
-independent methods all plateauing in the \SIrange{42}{48}{\percent} region. Together
-they support a conclusion no single experiment could: the reported
-\SI{71.28}{\percent} is an evaluation artefact, and the honest ceiling of
-\SIrange{53}{58}{\percent} belongs to the data and protocol rather than to the model.
+independent methods all plateauing in the \SIrange{42}{48}{\percent} region.
+The honest ceiling belongs to the data and the protocol. Not to the model.
 
 \section{Threats to Validity}
 \label{sec:res-threats}

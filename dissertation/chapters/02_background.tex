@@ -120,19 +120,18 @@ is the strongest band in isolation.
     \end{tabular}
 \end{table}
 
-The specific feature used here is \textit{differential entropy} (DE)
-\cite{duan2013differential}. For a band-limited signal segment that is
-approximately Gaussian, DE reduces to a simple function of the segment variance,
-given in Equation~\ref{eq:de} of Chapter~\ref{ch:approach}. It is therefore
-monotonically related to the logarithm of band power, and it inherits band power's
-discriminative properties while compressing the dynamic range in a way that suits
-neural-network training. On the SEED family of datasets, DE has become the de facto
-standard descriptor for affective EEG \cite{zheng2015investigating}. One DE value per
-channel and per band over each analysis window gives a feature of dimension
-$62 \times 5 = 310$, one such vector per four-second window, and that is the EEG
-representation used throughout the project. Only these DE features were available,
-not the underlying raw EEG, a constraint that later scopes out raw-signal foundation
-models (Section~\ref{sec:approach-repro}).
+Differential entropy (DE) \cite{duan2013differential} is the specific descriptor
+used throughout this project. For a band-limited signal segment modelled as Gaussian,
+DE reduces to a simple function of the segment variance, given in
+Equation~\ref{eq:de} of Chapter~\ref{ch:approach}. Monotonically related to the
+logarithm of band power, DE inherits band power's discriminative properties while
+compressing the dynamic range in a way that suits neural-network training. On the
+SEED family of datasets it has become the de facto standard affective-EEG descriptor
+\cite{zheng2015investigating}. One value per channel per band over each analysis
+window yields a feature of dimension $62 \times 5 = 310$, one such vector per
+four-second window. Only these DE features were available, not the underlying raw
+EEG, a constraint that later scopes out raw-signal foundation models
+(Section~\ref{sec:approach-repro}).
 
 \section{Temporal Smoothing with a Linear Dynamical System}
 \label{sec:bg-lds}
@@ -142,7 +141,9 @@ window sees only a brief slice of an ongoing emotional response. To suppress thi
 noise, the SEED pipeline smooths the DE time-series with a \textit{linear dynamical
 system} (LDS) \cite{shi2013eeg}. An LDS models the true affective state as a latent
 variable that evolves slowly and smoothly over time, and treats each observed DE
-window as a noisy measurement of that latent state. Filtering the sequence through
+window as a noisy measurement of that latent state. That assumption is defensible on
+its own terms, since affective EEG patterns are known to stay stable over extended
+periods \cite{zheng2019identifying}. Filtering the sequence through
 the model replaces each raw window with an estimate that borrows strength from its
 temporal neighbours, giving a much cleaner feature trajectory that improves
 classification accuracy under conventional evaluation. Coupling each window to its

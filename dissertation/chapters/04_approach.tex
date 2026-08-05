@@ -140,11 +140,15 @@ probabilities.
     % If the build complains about the space, copy the file to
     % dissertation/figures/MAET_architecture.png and drop the quotes/path.
     \includegraphics[width=0.9\textwidth]{"../MAET architecture.png"}
-    \caption{MAET forward pipeline. EEG (310-dim) and eye (33-dim) features are
-    each embedded into five view tokens plus a \textbf{CLS} token, processed by
-    two Adaptive Transformer blocks and one Mixture Transformer block, fused via
-    attention over the two \textbf{CLS} tokens, and classified into seven emotions
-    \cite{jiang2025seed7}.}
+    \caption{The MAET architecture, reproduced from Fig.~3 of
+    \cite{jiang2025seed7}. EEG (310-dim) and eye (33-dim) features are each
+    embedded into five view tokens plus a \textbf{CLS} token, processed by two
+    Adaptive Transformer blocks and one Mixture Transformer block, fused via
+    attention over the two \textbf{CLS} tokens, and classified into seven emotions.
+    The emotional-prompt and gradient-reversal domain-classifier branches shown
+    here support the source paper's prompt-tuning and cross-subject experiments;
+    neither is exercised by the subject-dependent replication reported in this
+    dissertation.}
     \label{fig:maet-arch}
 \end{figure}
 
@@ -344,7 +348,8 @@ methodology accommodates that.
 Two legitimately leak-free protocols were retained. They differ in preprocessing
 strictness and give materially different baselines, and that difference is itself a
 methodological finding. The \textit{paper-faithful} protocol applies a global
-per-subject $z$-score (matching the source paper's own description in \S V-D) and
+per-subject $z$-score (matching the source paper's own description in
+\ensuremath{\mathsection}\,V-D) and
 trains for a fixed 200 epochs with no early stopping. Because the whole leakage curve
 of Section~\ref{sec:approach-investigation} is measured against it, it is adopted as
 the headline honest baseline. The \textit{fully train/test-isolated} protocol instead
@@ -410,13 +415,24 @@ is treated as a legitimate and reportable finding.
 \label{sec:approach-seed}
 
 Because per-subject variance is large and any single training run carries stochastic
-noise from initialisation, data ordering and dropout, every Phase-2 comparison was
-averaged over three fixed random seeds. This separates a genuine architectural effect
-from seed noise: a claimed gain or loss of a few percentage points is only credible
-if it survives seed averaging, since the run-to-run standard deviation is itself
-comparable in size to the effects being tested. The three seeds were held fixed
-across the baseline and every candidate method, so paired per-subject comparisons
-across the 20 subjects isolate the method effect from both subject and seed variation.
+noise from initialisation, data ordering and dropout, the headline Phase-2 comparisons
+were averaged over three fixed random seeds. This separates a genuine architectural
+effect from seed noise: a claimed gain or loss of a few percentage points is only
+credible if it survives seed averaging, since the run-to-run standard deviation is
+itself comparable in size to the effects being tested. The three seeds were held fixed
+across the baseline and every seed-averaged candidate, so paired per-subject
+comparisons across the 20 subjects isolate the method effect from both subject and
+seed variation.
+
+Compute limits meant this was not applied uniformly, and the exceptions are stated
+where they arise rather than left implicit. The four IA-MAET variants and the
+fully train/test-isolated baseline are 3-seed means. The DAMS-GCT evaluation
+(Section~\ref{sec:res-phase2}), the feature-ablation study
+(Section~\ref{sec:res-feature-importance}) and the MultiPhysio-HRC sweep
+(Section~\ref{sec:res-external}) are single-seed runs at seed~42. Those three
+are read as directional evidence rather than as tightly bounded effect sizes, which
+is why the feature ablation in particular is reported with an explicit caveat on what
+its sample size will support.
 
 \subsection{Candidate Methods}
 \label{sec:approach-candidates}
@@ -433,11 +449,12 @@ probe on the pretrained representation.
 A graph-based comparison model combining a graph-convolutional spatial encoder
 \cite{kipf2017semi}
 over the 62-channel $\times$ 5-band DE structure, cross-modal attention, and
-Monte-Carlo dropout was evaluated natively across all 20 subjects. An eye-feature
+Monte-Carlo dropout \cite{gal2016dropout} was evaluated natively across all 20
+subjects. An eye-feature
 encoder ($33 \rightarrow 256$) was added to reconcile the eye modality with the
-graph backbone. Its published gains on the SEED family are known to rely on
-protocols vulnerable to the leakage identified here, so a null result under the
-honest protocol is itself informative.
+graph backbone. Published gains for graph-based models on the SEED family may rely on
+protocols vulnerable to the same leakage, so a null result under the honest protocol
+is itself informative.
 
 \paragraph{Intensity-Aware MAET (IA-MAET).}
 A variant augmenting MAET with an auxiliary intensity-regression head and an
@@ -449,8 +466,9 @@ takes the form
     \label{eq:iamaet}
 \end{equation}
 where $L_{\text{CE}}$ is the (optionally intensity-weighted) cross-entropy for
-classification, $L_{\text{reg}}$ is the intensity-regression loss, and $\lambda$
-is a weighting scalar ($\lambda = 0.3$).
+classification, $L_{\text{reg}}$ is the mean squared error (MSE) of the predicted
+intensity against the recorded score, and $\lambda$ is a weighting scalar
+($\lambda = 0.3$).
 Several IA-MAET variants were evaluated under the honest protocol
 (Section~\ref{sec:res-phase2}).
 
@@ -489,31 +507,6 @@ result.
     \end{tabular}
 \end{table}
 
-\subsection{Supervisor-Directed Feature Study and the Kill-Gate Protocol}
-\label{sec:approach-killgate}
-
-In parallel, and under the \textit{leaky} block-$\approx$44 baseline treated as a
-working reference, several novel EEG feature modules were trialled: a
-spectral--spatial band-channel squeeze-and-excitation gate over the five-band
-$\times$ 62-channel DE tensor (Feature~B); a within-block temporal-delta variant
-(Feature~A); and a band-graph tokeniser applying a per-band two-layer graph
-convolution with spatial-attention pooling, using an adjacency matrix derived from
-electrode-distance via a Gaussian prior over the channel coordinates (Feature~C).
-All three features were subsequently evaluated and none advanced past the kill-gate
-(Section~\ref{sec:res-phase2}). A complementary DAMS-GCT run under the leaky
-protocol (block size~44) was also completed for comparison (Section~\ref{sec:res-stats}).
-
-Each feature went through a \textit{kill-gate} protocol before any full-cohort
-evaluation, so that scarce high-performance-computing budget was not spent on ideas
-that do not survive noise. A candidate was first smoke-tested on three subjects
-across three seeds, and its mean effect relative to the baseline was compared against
-the seed-noise floor established in Section~\ref{sec:approach-seed}. Candidates whose
-measured change fell inside that noise band produced no effect distinguishable from
-run-to-run variation, and were stopped at the gate rather than promoted to a full
-20-subject, seed-averaged run. The gate conserves compute for candidates showing
-genuine signal on the small cohort, and it records an early null as a legitimate
-outcome rather than an inconclusive one.
-
 \section{Evaluation Metrics}
 \label{sec:approach-uncertainty}
 
@@ -532,6 +525,7 @@ statistics each result depended on. The codebase was then consolidated to a sing
 canonical evaluation path, documented in a reproduction guide with pinned
 dependencies, fixed seeds, an offline installation self-test, and unit tests covering
 the intensity-weighted loss and multitask training paths (\texttt{tests/ia\_maet/}).
+Appendix~\ref{app:code} describes the submitted archive and how to run that self-test.
 One direction was scoped out rather than tried and failed: raw-EEG foundation models
 need raw signal input, and this project has access only to the 310-dimensional DE
 features.

@@ -15,7 +15,11 @@ def _make_subject(root):
                   "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             for t in range(20):
-                w.writerow([t, f"stim/happy/clip{t}.mp4", (t % 10) + 1])  # col0 idx, col1 path, col2 intensity(1-10)
+                # col0 idx, col1 path, col2 intensity. Real SEED-VII save_info CSVs store
+                # intensity already normalised: checked across all 80 files (1600 rows), the
+                # column takes exactly the 11 values 0.0, 0.1, ... 1.0. The fixture mirrors that
+                # scale, so the loader's [0, 1] clamp is the no-op here that it is on real data.
+                w.writerow([t, f"stim/happy/clip{t}.mp4", ((t % 10) + 1) / 10.0])
 
 def test_intensity_present_and_normalised(tmp_path):
     _make_subject(str(tmp_path))

@@ -84,6 +84,19 @@ Richer eye--EEG fusion is a fourth. Eye features never pass through the temporal
 smoother and may therefore be less exposed to within-clip leakage, which makes them a
 promising and comparatively under-exploited modality.
 
+A fifth direction concerns what an honest-protocol model ought to report alongside
+its prediction. At a genuine ceiling of \SIrange{53}{58}{\percent} a system is wrong
+almost half the time, so calibrated confidence matters far more than it would at the
+inflated figure. Modern networks are poorly calibrated by default
+\cite{guo2017calibration}, a gap usually quantified as expected calibration error
+(ECE), and the standard remedies were all scoped out here: post-hoc probability
+calibration \cite{niculescu2005predicting}, deep ensembles
+\cite{lakshminarayanan2017simple}, and evidential formulations that predict their own
+uncertainty directly \cite{sensoy2018evidential}. The Monte-Carlo dropout already
+present in DAMS-GCT gives a starting point, but no calibration was measured in this
+work. Pairing the honest baseline with calibrated uncertainty would let such a model
+defer when it does not know, which is the property that matters at this accuracy.
+
 One gap is worth closing before the others. External validation needs repeating on
 an unsmoothed dataset where the honest protocol yields genuine signal, because on
 MultiPhysio-HRC the honest result sat at the majority-class floor, making the

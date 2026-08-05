@@ -61,8 +61,11 @@ def load_artifacts(art_dir):
         config = json.load(f)
     with open(os.path.join(art_dir, "norm_stats.json")) as f:
         stats = {k: np.array(v, dtype=np.float32) for k, v in json.load(f).items()}
-    tw = np.load(os.path.join(art_dir, "test_windows.npz"))
-    return config, stats, tw
+    # Read the arrays out of the NpzFile before returning. The NpzFile itself
+    # wraps an open file handle, which st.cache_data cannot pickle.
+    with np.load(os.path.join(art_dir, "test_windows.npz")) as npz:
+        windows = {k: npz[k] for k in npz.files}
+    return config, stats, windows
 
 
 @st.cache_resource(show_spinner="Rebuilding model from checkpoint …")

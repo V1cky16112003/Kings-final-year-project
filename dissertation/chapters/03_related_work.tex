@@ -66,7 +66,7 @@ in question rather than MAET's entry alone.
 \label{sec:rw-graph}
 
 A prominent line of work treats the EEG montage as a graph \cite{kipf2017semi,velickovic2018graph},
-with electrodes as nodes. Regularized graph neural networks \cite{li2019eeg} and
+with electrodes as nodes. Regularized graph neural networks \cite{zhong2022eeg} and
 dynamical graph convolutional networks \cite{song2020eeg} learn or fix an adjacency
 over the 62 channels and report strong results on the SEED benchmarks. What they
 supply is a principled spatial inductive bias
@@ -95,10 +95,11 @@ downstream accuracy.
 
 That promise is also the reason to doubt it will help on SEED-VII in the
 subject-dependent setting. Each subject contributes several thousand labelled
-windows, so the labelled signal is already dense. The masked-feature pretraining
-experiment of Section~\ref{sec:approach-phase2} tests the point directly, and its
-null result (Chapter~\ref{ch:results}) matches the wider finding that
-self-supervision benefits shrink as labelled data become plentiful. Foundation models
+windows, so the labelled signal is already dense. SSL helps when labels are scarce.
+Here they are not. The masked-feature pretraining experiment of
+Section~\ref{sec:approach-phase2} tests the point directly, and its null result
+(Chapter~\ref{ch:results}) matches the wider finding that self-supervision benefits
+shrink as labelled data become plentiful. Foundation models
 trained on \textit{raw} EEG were excluded for a more mundane reason: this project has
 access only to 310-dimensional DE features (Section~\ref{sec:approach-repro}).
 

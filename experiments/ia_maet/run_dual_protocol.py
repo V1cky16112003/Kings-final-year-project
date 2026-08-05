@@ -29,6 +29,7 @@ def _make_model(config, variant):
 def _loss_cfg(variant):
     if variant == "baseline": return {"mode": "plain"}
     if variant == "iw_loss":  return {"mode": "iw"}
+    if variant == "class_weighted": return {"mode": "weighted"}
     return {"mode": "multitask", "lambda_intensity": 0.3}
 
 def _honest(subj, config, device, variant, seed, val_frac=0.2):
@@ -89,7 +90,7 @@ def main():
     p.add_argument("--config", default="configs/ia_maet.yaml")
     p.add_argument("--data-dir", required=True)
     p.add_argument("--subject", default=None)
-    p.add_argument("--variant", required=True, choices=["baseline","iw_loss","aux_head","iw_aux"])
+    p.add_argument("--variant", required=True, choices=["baseline","iw_loss","aux_head","iw_aux","class_weighted"])
     p.add_argument("--block-size", type=int, default=44)
     p.add_argument("--seeds", default="42")
     p.add_argument("--device", default="auto")

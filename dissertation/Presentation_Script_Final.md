@@ -4,9 +4,9 @@
 **Dissertation:** Multimodal Emotion Recognition on SEED-VII
 **Target length:** 8 minutes · 16 slides · `FYP_Presentation.pptx`
 
-Delivery notes. 1,289 spoken words, which is 8:28 at a normal conversational
+Delivery notes. 1,326 spoken words, which is 8:43 at a normal conversational
 152 words a minute. Timings in brackets are cumulative. Slide 14 is
-the live demo, so part of that slot is you clicking rather than talking. Know the
+the live demo, so part of that slot is the terminal running rather than you talking. Know the
 beats and talk; don't read this off the screen.
 
 ---
@@ -160,22 +160,25 @@ and isn't significant, so the model has no signal at all. Split at window level 
 same model returns 77.69 percent, which anybody would read as a solid result. Leakage
 there isn't exaggerating a real effect. It's manufacturing one from nothing.
 
-## Slide 14: Demonstration  *(7:10 to 7:43)*
+## Slide 14: Demonstration  *(7:10 to 7:58)*
 
-*[Switch to the running Streamlit app. Pick a window, run inference, point at the
-confidence and uncertainty panel, then show a low-confidence case.]*
+*[Switch to a terminal already sitting in the project root, with the command typed
+but not run. Hit enter. It finishes in under four seconds, so let the output sit on
+screen while you talk over it.]*
 
-The engineering deliverable has two parts. First, this CPU inference demo. It loads a
-trained MAET checkpoint plus a test fold that checkpoint never saw, then runs thirty
-Monte Carlo dropout passes over a window you choose. You get a prediction, a
-calibrated confidence and an uncertainty breakdown, and it flags low-confidence cases
-rather than reporting them as if they were solid.
+My argument is that a benchmark nobody can reproduce is worth little, so that standard
+has to apply to my own work first. One command, CPU only, no dataset needed.
 
-Second, the reproducibility package: one evaluation path, pinned dependencies, fixed
-seeds, 160 checkpoints. Anyone can regenerate the honest numbers and reproduce the
-cliff.
+It builds both architectures, so anyone can check their install before spending A100
+time. Then it loads a saved checkpoint with the exact z-score statistics it was trained
+under and scores 838 held-out windows from clips it never saw. The accuracy it computes
+live matches the accuracy recorded when that checkpoint was exported.
 
-## Slide 15: Contributions  *(7:43 to 8:03)*
+Then the cohort manifests: 53.42 percent honest against 71.74 at block size 44, all
+twenty subjects higher under the leaky split. That single fold is one weak subject,
+which is why the cohort figure is the one to read.
+
+## Slide 15: Contributions  *(7:58 to 8:18)*
 
 Five contributions. A reproducibility critique tracing the eighteen-point gap to
 within-clip leakage and reproducing the published figure to 0.17 points. An honest
@@ -183,7 +186,7 @@ leak-free baseline. A robustness study where three independent methods all retur
 convergent nulls. Cross-dataset validation from a different laboratory. And a
 reproducibility package making all of it checkable.
 
-## Slide 16: Conclusion  *(8:03 to 8:28)*
+## Slide 16: Conclusion  *(8:18 to 8:43)*
 
 To close. I set out to replicate 71.28 percent, couldn't, so I worked out why. The
 honest ceiling here is 53 to 58 percent, and the published figure balances on a knife
@@ -201,9 +204,9 @@ watching.
 |---|---|---|
 | Scope: problem, motivation, aims, objectives | 1 to 6 | 2:45 |
 | Results and contributions | 7 to 13 | 4:24 |
-| Demonstration | 14 | 0:33 |
+| Demonstration | 14 | 0:48 |
 | Contributions summary and conclusion | 15 to 16 | 0:45 |
-| **Total** | **16** | **~8:28** |
+| **Total** | **16** | **~8:43** |
 
 Slides 7 to 15 plus the demo take about two thirds of the speaking time, close to the
 brief's guidance of roughly 70 percent on the main body, and the whole thing leaves
@@ -211,9 +214,11 @@ comfortable headroom against the ten-minute cap.
 
 ## If you overrun
 
-Cut slide 12 first, it's the least load-bearing part of the argument and buys twenty
-seconds. Then trim the two sanity checks at the end of slide 7 to one sentence. If
-you still need room, drop the last line of slide 3.
+At 8:43 you have over a minute of headroom against the ten-minute cap, so this is
+insurance rather than a plan. Cut slide 12 first, it's the least load-bearing part of
+the argument and buys twenty seconds. Then trim the two sanity checks at the end of
+slide 7 to one sentence. Do not cut beat 3 of the demo; the cohort numbers are what
+stop the 36 percent on screen being misread.
 
 ## Likely examiner questions
 

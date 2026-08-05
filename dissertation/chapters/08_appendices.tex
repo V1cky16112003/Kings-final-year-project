@@ -4,15 +4,10 @@
 \chapter{Code Repository and Reproducibility}
 \label{app:code}
 
-The full source code for this project — including the MAET replication,
-the partial-leakage block-size sweep, the DAMS-GCT implementation, the
-self-supervised pretraining pipeline, and the IA-MAET variants — is maintained
-in a private Git repository hosted
-on GitHub at:
-
-\begin{center}
-\url{https://github.com/V1cky16112003/Kings-final-year-project}
-\end{center}
+The full source code for this project, covering the MAET replication, the
+partial-leakage block-size sweep, the DAMS-GCT implementation, the
+self-supervised pretraining pipeline and the IA-MAET variants, is submitted
+as a zip archive in the supplemental files submission zone on KEATS.
 
 The MAET architecture was reimplemented to match the official reference
 implementation line-for-line; the upstream repository is publicly
@@ -22,8 +17,8 @@ available at:
 \url{https://github.com/935963004/MAET}
 \end{center}
 
-A self-contained reproduction guide (\texttt{REPRODUCE.md}) is included
-in the repository root. It lists pinned package versions, fixed random
+A self-contained reproduction guide (\texttt{REPRODUCE.md}) sits at the root
+of that archive. It lists pinned package versions, fixed random
 seeds, dataset paths, and an offline installation self-test
 (\texttt{verify\_install.py}) that can be run without GPU access to
 confirm the environment before submitting a cluster job. All trained
@@ -121,7 +116,7 @@ reference for all subsequent experiments \\
 
 %--- Phase 4 ------------------------------------------------------------
 Phase 4: Window-level $k$-fold split (ignores clip identity entirely);
-all 20 subjects &
+three-subject screen (subjects 1--3) &
 Phase 4 &
 $100.00\%$ on every subject and fold &
 Yes (diagnostic) &
@@ -225,7 +220,9 @@ not architecture-limited \\
 %--- DAMS-GCT leaky -----------------------------------------------------
 DAMS-GCT under leaky protocol (block size $\approx$44); all 20 subjects &
 Supplementary &
-$66.85\% \pm 4.13\%$ ($+22.82$\,pp inflation) &
+$66.85\% \pm 4.13\%$ ($+22.82$\,pp inflation over the same model scored at
+$b=64$ by the sweep harness, $44.03\%$, rather than over the $42.34\%$ native
+run above) &
 Yes &
 Inflation nearly identical to MAET ($+23.19$\,pp); confirms leakage is a
 property of the data-partitioning scheme, not the architecture \\
@@ -270,10 +267,10 @@ Effect below seed-noise floor; not promoted to full-cohort evaluation \\
 \addlinespace
 
 %--- Evidential uncertainty ---------------------------------------------
-Evidential deep learning uncertainty path: Dirichlet classification and
-Normal-inverse-Gamma regression heads &
+Evidential deep learning \cite{sensoy2018evidential} uncertainty path: Dirichlet
+classification and Normal-inverse-Gamma regression heads &
 Engineering &
-Implemented in \texttt{src/models/uncertainty.py} &
+Implemented in \texttt{src/\allowbreak models/\allowbreak uncertainty.py} &
 Scoped out &
 Not adopted; retained in codebase for potential future use \\
 \addlinespace
@@ -404,7 +401,7 @@ Chapter~\ref{ch:results} sets out to explain.
         \midrule
         $k$-nearest neighbours     & 36.43 & 36.01 & 40.44 \\
         Hierarchical CNN           & 52.42 & {---} & {---}  \\
-        RGNN \cite{li2019eeg}      & 48.50 & {---} & {---}  \\
+        RGNN \cite{zhong2022eeg}      & 48.50 & {---} & {---}  \\
         Transformer                & 56.04 & {---} & {---}  \\
         GCN with channel attention & 58.04 & {---} & {---}  \\
         Bimodal deep autoencoder   & {---} & {---} & 61.55 \\

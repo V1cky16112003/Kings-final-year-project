@@ -341,9 +341,20 @@ def train_one_fold(
 
     has_val = val_eeg is not None
 
-    from experiments.ia_maet.losses import intensity_weighted_ce, multitask_loss
+    from experiments.ia_maet.losses import (
+        intensity_weighted_ce, multitask_loss, weighted_ce, balanced_class_weights,
+    )
     loss_cfg = loss_cfg or {"mode": "plain"}
     plain_criterion = nn.CrossEntropyLoss()
+
+    # Class-weighted loss: compute inverse-frequency weights ONCE from the train
+    # split only (never val/test), so there is no leakage. num_classes from config.
+    class_weights = None
+    if loss_cfg["mode"] == "weighted":
+        n_classes = config.get("model", {}).get("num_classes", 7)
+        class_weights = balanced_class_weights(
+            torch.tensor(train_labels, dtype=torch.long), n_classes
+        ).to(device)
 
     def make_loader(eeg, eye, labels, shuffle, intensity=None):
         tensors = [
@@ -389,6 +400,8 @@ def train_one_fold(
                 out  = model(eeg=eeg_b, eye=eye_b)
                 if loss_cfg["mode"] == "iw":
                     loss = intensity_weighted_ce(out["logits"], lbl_b, int_b)
+                elif loss_cfg["mode"] == "weighted":
+                    loss = weighted_ce(out["logits"], lbl_b, class_weights)
                 elif loss_cfg["mode"] == "multitask":
                     if "intensity" not in out:
                         raise ValueError("loss_cfg mode 'multitask' requires a model that returns 'intensity'")

@@ -372,7 +372,16 @@ closed** — see `handoff.md`'s "34.34% vs 53.40% inconsistency — RESOLVED" se
 3. **W3 (done, 8 Jul 2026):** Phase-2 leakage-robustness study:
    - SSL pretraining (`path_b_pretraining/`) **(CLOSED)**: Stage 3 ablation yielded null result (Scratch 42.8% vs Finetune 42.4%); full-labels blocked SSL gain.
    - DAMS-GCT comparison **(CLOSED)**: Evaluated at 42.34% natively across all 20 subjects. Solidifies finding that isolated evaluations constrain accuracy below 55% regardless of model complexity. Null result.
-4. **W4 (done, 9 Jul 2026):** CPU inference demo with MC-Dropout calibrated confidence built (Streamlit app + HPC checkpoint export utility `export_checkpoint.py`). Both MAET and DAMS-GCT supported.
+4. **W4 (done, 9 Jul 2026):** checkpoint export pipeline built (`export_checkpoint.py`,
+   `export_full_checkpoints.py`) — per-fold weights plus the exact z-score statistics each
+   result depends on. This is the W4 deliverable the dissertation claims (§4.9,
+   "Reproducibility Engineering"). The demonstration artefact is `demo/reproduce_demo.py`
+   (offline, CPU, ~4 s: env self-test → checkpoint scores a held-out fold → recorded
+   20-subject results under both protocols).
+   - **Not a deliverable:** the MC-Dropout Streamlit app (`demo/app.py`) and
+     `check_calibration.py`. Uncertainty calibration was cut from the write-up on
+     25 Jul 2026 and appears nowhere in the chapters, so do not present it as project
+     output. Code retained but unreferenced from `REPRODUCE.md`.
 5. **W5 (done, 9 Jul 2026):** codebase consolidated. Single canonical eval source of truth mapped sequentially in `REPRODUCE.md` including a robust offline pre-test in `verify_install.py`.
 6. **W6 (Next step):** dissertation write-up (runs in parallel from week 2) — hypothesis, research
    question, contributions summary, and the leakage finding as the lead contribution.

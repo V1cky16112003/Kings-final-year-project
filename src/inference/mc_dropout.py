@@ -5,10 +5,32 @@
 # DAMSGCTAdapter satisfy that.
 
 import torch
+import torch.nn as nn
 import torch.nn.functional as F
 
 
-def predict_with_uncertainty(model, eeg, eye, n_samples=30, forward_kwargs=None):
+def _enable_stochastic_layers(model, include_drop_path=False):
+    # Put the model in eval mode, then re-enable only the layers whose
+    # stochasticity we actually want to sample over.
+    #
+    # A blanket model.train() would also switch BatchNorm to batch-statistics
+    # mode. MAET carries two BatchNorm1d layers, so with the batch size of 1
+    # the demo uses, each window would be normalised by its own mean and
+    # variance and the prediction collapses below chance. Running statistics
+    # are what inference should use, so BatchNorm stays in eval.
+    model.eval()
+    n = 0
+    for module in model.modules():
+        is_dropout = isinstance(module, nn.modules.dropout._DropoutNd)
+        is_drop_path = include_drop_path and type(module).__name__ == "DropPath"
+        if is_dropout or is_drop_path:
+            module.train()
+            n += 1
+    return n
+
+
+def predict_with_uncertainty(model, eeg, eye, n_samples=30, forward_kwargs=None,
+                             include_drop_path=False):
     # Run repeated stochastic forward passes with dropout left active, then
     # summarise the spread as uncertainty.
     #
@@ -37,7 +59,7 @@ def predict_with_uncertainty(model, eeg, eye, n_samples=30, forward_kwargs=None)
         forward_kwargs = {}
 
     was_training = model.training
-    model.train()  # enable dropout / drop-path at inference time
+    _enable_stochastic_layers(model, include_drop_path=include_drop_path)
 
     sample_probs = []
     with torch.no_grad():

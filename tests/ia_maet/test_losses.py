@@ -1,5 +1,10 @@
 import torch
-from experiments.ia_maet.losses import intensity_weighted_ce, multitask_loss
+from experiments.ia_maet.losses import (
+    intensity_weighted_ce,
+    multitask_loss,
+    weighted_ce,
+    balanced_class_weights,
+)
 
 
 def test_iw_ce_equals_plain_when_weights_uniform():
@@ -44,6 +49,39 @@ def test_multitask_adds_intensity_mse():
     assert l1 > l0  # MSE term adds positive loss
 
 
+def test_weighted_ce_equals_plain_when_weights_uniform():
+    torch.manual_seed(0)
+    logits = torch.randn(8, 7)
+    labels = torch.randint(0, 7, (8,))
+    w = torch.ones(7)
+    plain = torch.nn.functional.cross_entropy(logits, labels)
+    assert torch.allclose(weighted_ce(logits, labels, w), plain, atol=1e-6)
+
+
+def test_weighted_ce_matches_torch_weighted():
+    torch.manual_seed(1)
+    logits = torch.randn(16, 7)
+    labels = torch.randint(0, 7, (16,))
+    w = torch.rand(7) + 0.1
+    ref = torch.nn.functional.cross_entropy(logits, labels, weight=w)
+    assert torch.allclose(weighted_ce(logits, labels, w), ref, atol=1e-6)
+
+
+def test_balanced_class_weights_upweights_minority():
+    # class 0 rare (2), class 1 common (10); rest absent
+    labels = torch.tensor([0, 0] + [1] * 10)
+    w = balanced_class_weights(labels, num_classes=7)
+    assert w.shape == (7,)
+    assert w[0] > w[1]  # rarer class gets larger weight
+    assert torch.all(w > 0)  # absent classes get a positive fallback, never zero/nan
+
+
+def test_balanced_class_weights_uniform_when_balanced():
+    labels = torch.tensor([i for i in range(7) for _ in range(5)])
+    w = balanced_class_weights(labels, num_classes=7)
+    assert torch.allclose(w, torch.ones(7), atol=1e-6)
+
+
 import numpy as np
 from train_maet import train_one_fold
 from src.models.maet import build_maet
@@ -74,4 +112,12 @@ def test_train_one_fold_accepts_intensity_weighting():
     inten = np.random.rand(16).astype("float32")
     out = train_one_fold(build_maet(_CFG), e, y, l, te, ty, tl, _CFG, torch.device("cpu"),
                          train_intensity=inten, loss_cfg={"mode": "iw"})
+    assert 0.0 <= out["accuracy"] <= 1.0
+
+
+def test_train_one_fold_accepts_class_weighting():
+    e, y, l = _fake(16)
+    te, ty, tl = _fake(8)
+    out = train_one_fold(build_maet(_CFG), e, y, l, te, ty, tl, _CFG, torch.device("cpu"),
+                         loss_cfg={"mode": "weighted"})
     assert 0.0 <= out["accuracy"] <= 1.0
