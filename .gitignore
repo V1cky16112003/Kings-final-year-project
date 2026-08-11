@@ -22,7 +22,11 @@ local_runs/
 *.ckpt
 
 # Data
-data/
+# Leading slash anchors this to the repo root, so it ignores the raw-dataset
+# drop point only. Without it, git matches any directory named "data" at any
+# depth and silently swallows src/data/ (loader source) and
+# experiments/maet_repro_ablation/data/ (result JSONs behind the figures).
+/data/
 *.mat
 *.csv
 *.h5
@@ -58,3 +62,7 @@ Project Backup files/
 
 # Graphify-generated knowledge graph (regenerable via `graphify update .`)
 graphify-out/
+
+# Large HPC evidence archive + submission zip (too large for git, exceeds GitHub 100MB blob limit)
+dissertation_code_submission/hpc_evidence/
+/dissertation_submission.zip

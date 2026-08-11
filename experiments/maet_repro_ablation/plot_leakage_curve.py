@@ -1,23 +1,30 @@
 #!/usr/bin/env python3
-"""Plot the leakage-degree -> accuracy curve for the SEED-VII / MAET reproducibility study.
-
-This is the W2 centrepiece figure for the dissertation: it shows that the paper's reported
-71.28% is reproduced almost exactly by a *quantified* amount of within-clip window-level
-train/test leakage, and that the relationship is a sharp cliff (not a smooth ramp).
-
-Leakage is parametrised by `block_size`: intra-clip windows are grouped into contiguous
-`block_size`-window blocks and StratifiedKFold splits over *blocks* (run_partial_leakage.py).
-  block_size = 1     -> maximum leakage (single-window split)      -> memorisation (~100%)
-  block_size large   -> less leakage (whole contiguous chunks)     -> approaches honest ceiling
-Each window is a 4 s non-overlapping DE feature frame, so block_size B == 4*B seconds of
-contiguous leaked context per split (e.g. B=48 ~= 192 s).
-
-All numbers below are transcribed from handoff.md with their originating HPC job IDs; when
-the pending fine-sweep job completes, drop its points into FULL20_PENDING_BLOCKS results.
-
-Run:  python3 experiments/maet_repro_ablation/plot_leakage_curve.py
-Out:  experiments/maet_repro_ablation/figures/leakage_curve.{png,pdf}
-"""
+# Plot the leakage-degree against accuracy curve for the SEED-VII / MAET
+# reproducibility study.
+#
+# This is the W2 centrepiece figure for the dissertation. It shows that the
+# paper's reported 71.28% is reproduced almost exactly by a quantified amount
+# of within-clip window-level train/test leakage, and that the relationship is
+# a sharp cliff rather than a smooth ramp.
+#
+# Leakage is parametrised by block_size. Intra-clip windows are grouped into
+# contiguous block_size-window blocks, and StratifiedKFold splits over those
+# blocks. See run_partial_leakage.py.
+#   block_size = 1     maximum leakage, a single-window split, so memorisation
+#                      at around 100%
+#   block_size large   less leakage, whole contiguous chunks, approaching the
+#                      honest ceiling
+#
+# Each window is a 4 s non-overlapping DE feature frame, so a block_size of B
+# means 4*B seconds of contiguous leaked context per split. B=48 works out at
+# roughly 192 s.
+#
+# The numbers below are transcribed from handoff.md along with the HPC job IDs
+# they came from. When the pending fine-sweep job finishes, its points go into
+# FULL20_PENDING_BLOCKS results.
+#
+# Run:  python3 experiments/maet_repro_ablation/plot_leakage_curve.py
+# Out:  experiments/maet_repro_ablation/figures/leakage_curve.{png,pdf}
 from __future__ import annotations
 
 import os
@@ -36,7 +43,7 @@ import matplotlib.pyplot as plt
 #   block=48/64/96 : job 35374539
 #   block=40/44/52/56 : job 35422784 (resubmit of preempted 35386494; SLURM
 #   reported TIMEOUT at the 24h wall, but all 4 blocks + the summary file
-#   completed and saved before the wall hit — verified via the per-block
+#   completed and saved before the wall hit, verified via the per-block
 #   JSON outputs, so these numbers are trustworthy despite the TIMEOUT status)
 FULL20 = {
     32: (83.61, 2.66),

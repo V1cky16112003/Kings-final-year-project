@@ -1,9 +1,5 @@
-"""
-Trainer
-=======
-Training loop with LOSO CV, cosine warmup, gradient accumulation,
-early stopping, TensorBoard, and checkpoint management.
-"""
+# The training loop: LOSO cross-validation, cosine warmup, gradient
+# accumulation, early stopping, TensorBoard logging and checkpoint management.
 
 import json
 import logging
@@ -21,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 class CosineWarmupScheduler(torch.optim.lr_scheduler._LRScheduler):
-    """Cosine annealing with linear warmup."""
+    # Cosine annealing, with a linear warmup in front of it.
 
     def __init__(self, optimiser, warmup_epochs, total_epochs, eta_min=1e-6, last_epoch=-1):
         self.warmup_epochs = warmup_epochs
@@ -44,7 +40,7 @@ class CosineWarmupScheduler(torch.optim.lr_scheduler._LRScheduler):
 
 
 class Trainer:
-    """Configurable training loop for DAMS-GCT."""
+    # Configurable training loop for DAMS-GCT.
 
     def __init__(self, model, criterion, optimiser=None, scheduler=None,
                  device="auto", config=None):

@@ -1,0 +1,71 @@
+{
+  "dataset": {
+    "name": "seed_vii",
+    "data_dir": "/scratch/prj/inf_emotion_recognition/DataSet/SEED-VII",
+    "num_classes": 7,
+    "num_subjects": 20,
+    "num_sessions": 4,
+    "num_videos": 80,
+    "eeg_dim": 310,
+    "eye_dim": 33
+  },
+  "model": {
+    "graph_encoder": {
+      "num_gcn_layers": 3,
+      "hidden_dim": 128,
+      "dropout": 0.3,
+      "learnable_adjacency": true,
+      "dual_attention": true,
+      "residual": true
+    },
+    "temporal_transformer": {
+      "scales_sec": [
+        1.0,
+        3.0,
+        5.0
+      ],
+      "num_layers": 4,
+      "num_heads": 8,
+      "dim": 256,
+      "ffn_dim": 512,
+      "dropout": 0.1,
+      "positional_encoding": "sinusoidal"
+    },
+    "peripheral_encoder": {
+      "hidden_dim": 128,
+      "num_cnn_layers": 3,
+      "num_lstm_layers": 2,
+      "dropout": 0.3
+    },
+    "fusion": {
+      "strategy": "cross_modal",
+      "attention_heads": 8,
+      "embed_dim": 256,
+      "modality_dropout": 0.2,
+      "dropout": 0.1
+    },
+    "uncertainty": {
+      "method": "both",
+      "lambda_reg": 0.1,
+      "reject_threshold": 0.5
+    }
+  },
+  "training": {
+    "evaluation_mode": "subject_dependent",
+    "num_folds": 4,
+    "optimizer": "adamw",
+    "learning_rate": 0.0003,
+    "weight_decay": 0.0001,
+    "batch_size": 64,
+    "epochs": 200,
+    "patience": 30,
+    "val_frac": 0.2,
+    "num_workers": 4,
+    "scheduler": "cosine_warmup",
+    "warmup_epochs": 10,
+    "gradient_clip": 1.0,
+    "gradient_accumulation_steps": 1,
+    "use_amp": true,
+    "compile": true
+  }
+}

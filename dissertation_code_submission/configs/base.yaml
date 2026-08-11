@@ -1,0 +1,118 @@
+# ============================================================
+#  Base Configuration — DAMS-GCT
+#  Dual-Attention Multi-Scale Graph Convolutional Transformer
+# ============================================================
+
+experiment:
+  name: "dams_gct"
+  seed: 42
+  device: "auto"
+  output_dir: "runs"
+  log_interval: 10
+
+data:
+  window_size_sec: 5.0
+  window_overlap: 0.5
+  normalisation: "zscore"
+  normalise_per_subject: true
+  num_workers: 8
+
+features:
+  use_handcrafted: true
+  use_raw: true
+  eeg:
+    bands:
+      delta: [0.5, 4]
+      theta: [4, 8]
+      alpha: [8, 13]
+      beta: [13, 30]
+      gamma: [30, 45]
+    use_differential_entropy: true
+    use_asymmetry: true
+
+model:
+  # Graph Encoder (Dynamic GCN)
+  graph_encoder:
+    num_gcn_layers: 3
+    hidden_dim: 128
+    dropout: 0.3
+    learnable_adjacency: true
+    dual_attention: true           # spatial + frequency attention
+    residual: true
+
+  # Multi-Scale Temporal Transformer
+  temporal_transformer:
+    scales_sec: [1.0, 3.0, 5.0]
+    num_layers: 4
+    num_heads: 8
+    dim: 256
+    ffn_dim: 512
+    dropout: 0.1
+    positional_encoding: "sinusoidal"
+
+  # Peripheral Encoder (CNN + BiLSTM)
+  peripheral_encoder:
+    hidden_dim: 128
+    num_cnn_layers: 3
+    num_lstm_layers: 2
+    dropout: 0.3
+
+  # Fusion
+  fusion:
+    strategy: "cross_modal"
+    attention_heads: 8
+    embed_dim: 256
+    modality_dropout: 0.2          # Drop entire modalities during training
+    dropout: 0.1
+
+  # Uncertainty heads
+  uncertainty:
+    method: "both"                 # "evidential_cls" | "evidential_reg" | "both"
+    lambda_reg: 0.1
+    reject_threshold: 0.5
+
+training:
+  batch_size: 128
+  epochs: 200
+  optimiser: "adamw"
+  learning_rate: 0.0005
+  weight_decay: 0.0001
+  gradient_clip: 1.0
+  gradient_accumulation_steps: 1
+
+  # Cosine warmup scheduler
+  scheduler: "cosine_warmup"
+  warmup_epochs: 10
+  scheduler_params:
+    T_max: 200
+    eta_min: 0.000001
+
+  # Accuracy boosters
+  label_smoothing: 0.1
+  mixup_alpha: 0.2
+  
+  # Early stopping
+  early_stopping:
+    patience: 20
+    min_delta: 0.001
+    monitor: "val_loss"
+
+  # Cross-validation
+  cv_method: "loso"
+
+  # Loss
+  loss:
+    classification: "focal"
+    focal_alpha: 0.25
+    focal_gamma: 2.0
+    evidential_lambda: 0.1
+    regression: "evidential_nig"
+
+evaluation:
+  metrics:
+    classification: ["accuracy", "weighted_f1", "per_class_f1", "confusion_matrix"]
+    regression: ["ccc", "rmse", "mae"]
+    uncertainty: ["aupr", "ece", "reject_accuracy_curve"]
+  save_predictions: true
+  save_attention_weights: true
+  save_graph_adjacency: true

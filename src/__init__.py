@@ -1,1 +1,1 @@
-# Uncertainty-Aware Multimodal Emotion Recognition — DAMS-GCT
+# Uncertainty-Aware Multimodal Emotion Recognition, DAMS-GCT

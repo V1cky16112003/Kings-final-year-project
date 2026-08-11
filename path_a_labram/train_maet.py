@@ -1,30 +1,29 @@
 #!/usr/bin/env python3
-"""
-train_maet.py — MAET Training (Paper Replication, multimodal EEG+Eye)
-====================================================================
-Subject-dependent 4-fold cross-validation on SEED-VII, following the
-protocol described in Jiang et al., IEEE TAFFC 2025:
-
-    §III-C: "Eighty video clips acquired from four sessions in total were
-             divided into four folds. Each fold contained five clips from
-             each session, and all the emotional videos were equal in number."
-    §V-B:   "we merge the data acquired from one subject during all four
-             sessions ... and then partition the data into four folds."
-
-==> This is NOT leave-one-session-out. All four sessions are merged, then
-    cut into four clip-level folds where every fold holds 5 clips from each
-    of the four sessions. Folds split at CLIP granularity, so all windows of
-    a given clip stay together (no within-clip leakage).
-
-Reported number = mean over 4 test folds per subject, then mean ± std
-across the 20 subjects.
-
-Target (paper, Table IV, multimodal EEG+Eye, subject-dependent): 71.28%.
-
-Usage:
-    python train_maet.py --config configs/maet_seed_vii.yaml
-    python train_maet.py --config configs/maet_seed_vii.yaml --epochs 200 --lr 1e-4
-"""
+# MAET training, replicating the paper's multimodal EEG+Eye setup.
+#
+# Subject-dependent 4-fold cross-validation on SEED-VII, following the protocol
+# in Jiang et al., IEEE TAFFC 2025:
+#
+#     §III-C: "Eighty video clips acquired from four sessions in total were
+#              divided into four folds. Each fold contained five clips from
+#              each session, and all the emotional videos were equal in number."
+#     §V-B:   "we merge the data acquired from one subject during all four
+#              sessions ... and then partition the data into four folds."
+#
+# Worth being explicit, because it is easy to get wrong: this is NOT
+# leave-one-session-out. All four sessions get merged first, then cut into four
+# clip-level folds, each holding 5 clips from each of the four sessions. The
+# split happens at CLIP granularity, so every window of a given clip stays on
+# the same side of the split and nothing leaks within a clip.
+#
+# The reported number is the mean over a subject's 4 test folds, then the mean
+# and std of that across the 20 subjects.
+#
+# Paper Table IV gives 71.28% for multimodal EEG+Eye, subject-dependent.
+#
+# Usage:
+#     python train_maet.py --config configs/maet_seed_vii.yaml
+#     python train_maet.py --config configs/maet_seed_vii.yaml --epochs 200 --lr 1e-4
 
 import argparse
 import json
@@ -55,26 +54,24 @@ CLIPS_PER_FOLD_PER_SESSION = NUM_TRIALS_PER_SESSION // NUM_FOLDS  # = 5
 
 
 def clip_to_fold(video_idx_1based: int) -> int:
-    """Map a 1-based global clip index (1..80) to its fold (0..3).
-
-    Clips 1..20 = session 0, 21..40 = session 1, etc. Within each session the
-    trial index is 0..19, and the fold is trial // 5. This gives each fold
-    exactly 5 clips from every session (paper §III-C, Fig. 1).
-    """
+    # Map a 1-based global clip index (1..80) to its fold (0..3).
+    #
+    # Clips 1..20 are session 0, 21..40 are session 1, and so on. Within a
+    # session the trial index runs 0..19 and the fold is trial // 5, which is
+    # what gives each fold exactly 5 clips from every session (paper §III-C,
+    # Fig. 1).
     trial_within_session = (video_idx_1based - 1) % NUM_TRIALS_PER_SESSION
     return trial_within_session // CLIPS_PER_FOLD_PER_SESSION
 
 
-# ── Data Loading ──────────────────────────────────────────────────────────────
+# Data Loading
 
 def load_seed_vii_labram_features(data_dir: str, labram_features_dir: str) -> List[Dict]:
-    """
-    Load pre-extracted LaBraM embeddings in place of DE features.
-
-    labram_features_dir/N.mat  keys '1'..'80', shape (T_windows, 200).
-    Eye features still load from EYE_features/ unchanged.
-    Set eeg_dim: 200 in the model config.
-    """
+    # Load pre-extracted LaBraM embeddings instead of the DE features.
+    #
+    # labram_features_dir/N.mat holds keys '1'..'80', each (T_windows, 200).
+    # Eye features still come from EYE_features/ as usual. Remember to set
+    # eeg_dim: 200 in the model config or the shapes will not line up.
     import csv
     from scipy.io import loadmat
 
@@ -194,25 +191,25 @@ def load_seed_vii_labram_features(data_dir: str, labram_features_dir: str) -> Li
 
 
 def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
-    """
-    Load SEED-VII pre-extracted features. Returns RAW (un-normalised) features;
-    z-scoring happens per fold on training windows only (no leakage).
-
-    Dataset structure:
-      - EEG_features/{sid}.mat: keys 'de_LDS_{1..80}' shape (T, 5, 62) -> (T, 310)
-      - EYE_features/{sid}.mat: keys '{1..80}' shape (T, 33)
-      - save_info/{sid}_{date}_{session}_save_info.csv: emotion label in path
-
-    Returns per-subject dicts:
-      {
-        "subject_id": str,
-        "eeg":       ndarray (T_total, 310)  raw,
-        "eye":       ndarray (T_total, 33)   raw,
-        "labels":    ndarray (T_total,)      0..6,
-        "fold_ids":  ndarray (T_total,)      0..3,  (clip-level, mixes sessions)
-        "video_ids": ndarray (T_total,)      1..80, (clip identity, for val splits)
-      }
-    """
+    # Load the SEED-VII pre-extracted features.
+    #
+    # These come back RAW, deliberately. Z-scoring is done per fold on the
+    # training windows only, so normalising here would leak.
+    #
+    # What the dataset looks like on disk:
+    #   EEG_features/{sid}.mat  keys 'de_LDS_{1..80}', (T, 5, 62) -> (T, 310)
+    #   EYE_features/{sid}.mat  keys '{1..80}', (T, 33)
+    #   save_info/{sid}_{date}_{session}_save_info.csv, emotion label in the path
+    #
+    # One dict per subject:
+    #   {
+    #     "subject_id": str,
+    #     "eeg":       ndarray (T_total, 310)  raw,
+    #     "eye":       ndarray (T_total, 33)   raw,
+    #     "labels":    ndarray (T_total,)      0..6,
+    #     "fold_ids":  ndarray (T_total,)      0..3,  clip-level, mixes sessions
+    #     "video_ids": ndarray (T_total,)      1..80, clip identity, for val splits
+    #   }
     import csv
     from scipy.io import loadmat
 
@@ -230,7 +227,8 @@ def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
     }
 
     def _parse_labels(subject_id: str) -> Dict[int, int]:
-        """Return {video_global_idx (1-based): emotion label} from save_info CSVs."""
+        # Pull {video_global_idx (1-based): emotion label} out of the
+        # save_info CSVs.
         save_files = sorted(
             f for f in os.listdir(save_dir)
             if f.startswith(f"{subject_id}_") and f.endswith("_save_info.csv")
@@ -337,7 +335,7 @@ def load_seed_vii_for_maet(data_dir: str) -> List[Dict]:
 
 
 def zscore_fit(x: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """Compute per-feature mean/std for z-scoring (train-only)."""
+    # Per-feature mean and std for z-scoring. Only ever called on train windows.
     mean = x.mean(axis=0, keepdims=True)
     std = x.std(axis=0, keepdims=True)
     std[std < 1e-8] = 1.0
@@ -347,10 +345,10 @@ def zscore_fit(x: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
 def clip_level_val_split(
     video_ids: np.ndarray, labels: np.ndarray, val_frac: float, seed: int
 ) -> np.ndarray:
-    """Carve a validation mask from training windows at CLIP granularity,
-    stratified by emotion. All windows of a clip go entirely to train or val,
-    so there is no within-clip leakage. Returns a boolean val mask over windows.
-    """
+    # Carve a validation mask out of the training windows at CLIP granularity,
+    # stratified by emotion. A clip's windows all go to train or all go to val,
+    # never both, which is what keeps the clip from leaking across the split.
+    # Returns a boolean mask over windows.
     rng = np.random.RandomState(seed)
     val_mask = np.zeros(len(video_ids), dtype=bool)
     # One emotion label per clip; pick val clips per emotion to keep balance.
@@ -367,7 +365,7 @@ def clip_level_val_split(
     return val_mask
 
 
-# ── Scheduler ─────────────────────────────────────────────────────────────────
+# Scheduler
 
 class CosineWarmupScheduler(torch.optim.lr_scheduler._LRScheduler):
     def __init__(self, optimiser, warmup_epochs, total_epochs, eta_min=1e-6, last_epoch=-1):
@@ -389,10 +387,10 @@ class CosineWarmupScheduler(torch.optim.lr_scheduler._LRScheduler):
         ]
 
 
-# ── Training ──────────────────────────────────────────────────────────────────
+# Training
 
 def evaluate_loader(model, loader, device, use_amp):
-    """Run inference on a DataLoader and return accuracy, preds, labels."""
+    # Run inference over a DataLoader and hand back accuracy, preds and labels.
     model.eval()
     correct, total = 0, 0
     all_preds, all_lbls = [], []
@@ -419,12 +417,12 @@ def train_one_fold(
     device: torch.device,
     val_eeg=None, val_eye=None, val_labels=None,
 ) -> Dict:
-    """Train MAET for one CV fold.
-
-    If val_* arrays are provided, checkpoints the model whenever val accuracy
-    improves (patience-based early stopping on the VAL set). The test fold is
-    NEVER used for checkpoint selection — only for final reporting.
-    """
+    # Train MAET for a single CV fold.
+    #
+    # If the val_* arrays are passed in, the model is checkpointed every time
+    # val accuracy improves, with patience-based early stopping on that val
+    # set. The test fold is NEVER consulted when picking a checkpoint. It is
+    # only touched at the end, for reporting.
     import tempfile, os as _os
     training_cfg = config.get("training", {})
     epochs     = training_cfg.get("epochs", 200)
@@ -522,7 +520,8 @@ def train_one_fold(
 
 
 def fit_apply_zscore(train_eeg, train_eye, eval_eeg, eval_eye):
-    """Z-score EEG+Eye: fit on train windows only, apply to train and eval."""
+    # Z-score both modalities. Statistics come from the train windows only,
+    # then get applied to train and eval alike.
     eeg_mean, eeg_std = zscore_fit(train_eeg)
     eye_mean, eye_std = zscore_fit(train_eye)
     return (
@@ -533,18 +532,18 @@ def fit_apply_zscore(train_eeg, train_eye, eval_eeg, eval_eye):
     )
 
 
-# ── Evaluation (4-fold test) ────────────────────────────────────────────────
+# Evaluation (4-fold test)
 
 def run_evaluation(subjects, config, device, output_dir, val_frac=0.2, seed=42):
-    """Standard subject-dependent 4-fold CV with val-based early stopping.
-
-    For each (subject, fold):
-      - Split into 3 train folds + 1 test fold
-      - Carve a clip-level validation split from the train folds (val_frac of clips)
-      - Z-score: fit on inner-train only, apply to inner-train, val, and test
-      - Train with early stopping on val accuracy
-      - Report accuracy of the best-val checkpoint on the test fold
-    """
+    # The standard subject-dependent 4-fold CV, with early stopping driven by
+    # the validation split.
+    #
+    # For each (subject, fold):
+    #   split into 3 train folds and 1 test fold
+    #   carve a clip-level val split off the train folds (val_frac of clips)
+    #   z-score using inner-train statistics, apply to inner-train, val, test
+    #   train with early stopping on val accuracy
+    #   report the best-val checkpoint's accuracy on the test fold
     os.makedirs(output_dir, exist_ok=True)
     all_subject_accs, per_subject = [], {}
 
@@ -620,13 +619,13 @@ def run_evaluation(subjects, config, device, output_dir, val_frac=0.2, seed=42):
             }, f, indent=2)
 
 
-# ── Hyperparameter tuning (validation split, never touches test) ─────────────
+# Hyperparameter tuning (validation split, never touches test)
 
 def run_tuning(subjects, config, device, output_dir, val_frac, seed):
-    """Grid-search the paper's HP grid using a clip-level validation split carved
-    from the TRAINING folds only. The test fold is never used here. Picks one
-    global winner by mean validation accuracy across all (subject, fold) pairs.
-    """
+    # Grid-search the paper's HP grid against a clip-level validation split
+    # carved from the TRAINING folds only. The test fold never enters into it.
+    # One global winner is picked by mean validation accuracy across every
+    # (subject, fold) pair.
     os.makedirs(output_dir, exist_ok=True)
     tune_cfg = config.get("tuning", {})
     lr_grid = tune_cfg.get("lr_grid", [3e-5, 1e-4, 3e-4])
@@ -712,10 +711,11 @@ def run_tuning(subjects, config, device, output_dir, val_frac, seed):
         }, f, indent=2)
 
 
-# ── Main ──────────────────────────────────────────────────────────────────────
+# Main
 
 def select_subjects(subjects, subject_arg):
-    """Filter loaded subjects by a comma-separated list of IDs (e.g. '1' or '1,2,3')."""
+    # Filter the loaded subjects down to a comma-separated list of IDs,
+    # e.g. '1' or '1,2,3'.
     if not subject_arg:
         return subjects
     wanted = {s.strip() for s in subject_arg.split(",") if s.strip()}

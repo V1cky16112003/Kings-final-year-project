@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""
-train_dams_gct.py — W3 Phase-2 Evaluation for DAMS-GCT
-======================================================
-Evaluates the DAMSGCTAdapter on SEED-VII under the W3 canonical `paper_like`
-protocol so its results are directly comparable to the 53.40% honest baseline.
-
-Uses the same seed-VII data loader, CV fold logic, and training loop primitives
-from root train_maet.py.
-
-Usage:
-    python train_dams_gct.py --data-dir <path>
-"""
+# W3 Phase-2 evaluation for DAMS-GCT.
+#
+# Evaluates the DAMSGCTAdapter on SEED-VII under the W3 canonical paper_like
+# protocol, which is what makes its results directly comparable to the 53.40%
+# honest baseline.
+#
+# The SEED-VII data loader, the CV fold logic and the training loop primitives
+# all come from the root train_maet.py, unchanged.
+#
+# Usage:
+#     python train_dams_gct.py --data-dir <path>
 
 import argparse
 import json
@@ -45,12 +44,13 @@ logger = logging.getLogger("dams_gct")
 
 
 def run_evaluation(subjects, config, device, output_dir, seed=42):
-    """Subject-dependent 4-fold CV using the W3 canonical paper_like protocol.
-
-    Canonical reference: experiments/maet_repro_ablation/run_ablation.py:130-229
-    - Global per-subject z-score fit ONCE before the fold loop
-    - No val split, no early stopping; train full epochs, evaluate final model
-    """
+    # Subject-dependent 4-fold CV under the W3 canonical paper_like protocol.
+    #
+    # The reference implementation is
+    # experiments/maet_repro_ablation/run_ablation.py:130-229. Two things
+    # define it: the global per-subject z-score is fit once, before the fold
+    # loop, and there is no val split or early stopping. Training runs the full
+    # epoch count and the final model is what gets evaluated.
     os.makedirs(output_dir, exist_ok=True)
     results_path = os.path.join(output_dir, "results.json")
     preds_path = os.path.join(output_dir, "predictions.json")
@@ -58,7 +58,7 @@ def run_evaluation(subjects, config, device, output_dir, seed=42):
     all_subject_accs, per_subject, predictions = [], {}, {}
     per_subject_folds = {}
 
-    # ── Check for resume state ──
+    # Check for resume state
     if os.path.exists(preds_path):
         logger.info(f"Checking {preds_path} for existing progress to resume...")
         try:
@@ -89,7 +89,7 @@ def run_evaluation(subjects, config, device, output_dir, seed=42):
         folds, videos = subj["fold_ids"], subj["video_ids"]
         logger.info(f"\n{'='*64}\nSubject {sid} | protocol=paper_like\n{'='*64}")
 
-        # ── paper_like: global z-score once per subject ──────
+        # paper_like: global z-score once per subject
         em, es = zscore_fit(eeg_raw)
         ym, ys = zscore_fit(eye_raw)
         eeg_norm = (eeg_raw - em) / es
@@ -142,7 +142,7 @@ def run_evaluation(subjects, config, device, output_dir, seed=42):
             predictions[sid] = {"folds": fold_preds}
             logger.info(f"\n  Subject {sid} — 4-fold mean accuracy: {subj_acc:.4f}")
 
-            # ── Checkpoint progress incrementally ──
+            # Checkpoint progress incrementally
             with open(preds_path, "w") as f:
                 json.dump({
                     "model": "dams_gct_adapter",

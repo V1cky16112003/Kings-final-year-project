@@ -1,8 +1,5 @@
-"""
-Cross-Modal Attention Fusion
-==============================
-Multi-head cross-attention fusion with modality dropout.
-"""
+# Cross-modal attention fusion: multi-head cross-attention, with modality
+# dropout on top.
 
 import torch
 import torch.nn as nn
@@ -11,13 +8,11 @@ from typing import Dict, List, Optional, Tuple
 
 
 class CrossModalAttentionFusion(nn.Module):
-    """
-    Cross-modal attention fusion with modality dropout.
-
-    Each modality attends to all others via multi-head attention.
-    During training, entire modalities are randomly dropped to force
-    each branch to be independently informative.
-    """
+    # Cross-modal attention fusion with modality dropout.
+    #
+    # Every modality attends to every other one through multi-head attention.
+    # During training whole modalities get dropped at random, which pushes each
+    # branch to be informative on its own rather than leaning on the others.
 
     def __init__(
         self,
@@ -67,7 +62,7 @@ class CrossModalAttentionFusion(nn.Module):
     def _apply_modality_dropout(
         self, embeddings: List[torch.Tensor]
     ) -> List[torch.Tensor]:
-        """Randomly zero-out entire modality embeddings during training."""
+        # Zero out whole modality embeddings at random, training only.
         if not self.training or self.modality_dropout <= 0:
             return embeddings
 
@@ -92,16 +87,12 @@ class CrossModalAttentionFusion(nn.Module):
         embeddings: List[torch.Tensor],
         return_weights: bool = False,
     ) -> Dict[str, torch.Tensor]:
-        """
-        Args:
-            embeddings: List of (batch, embed_dim) tensors, one per modality.
-            return_weights: Whether to return attention weights.
-
-        Returns:
-            Dict with:
-                'embedding': (batch, embed_dim)
-                'attention_weights': List of (batch, num_heads, 1, num_mod)
-        """
+        # embeddings is one (batch, embed_dim) tensor per modality.
+        # return_weights controls whether the attention weights come back.
+        #
+        # The returned dict holds:
+        #   'embedding':         (batch, embed_dim)
+        #   'attention_weights': one (batch, num_heads, 1, num_mod) per modality
         # Apply modality dropout
         embeddings = self._apply_modality_dropout(embeddings)
 

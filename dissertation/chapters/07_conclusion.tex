@@ -1,0 +1,104 @@
+% =====================================================================
+%  Chapter 7 — Conclusion
+%  Required subsections: Lessons Learned, Future Work.
+% =====================================================================
+\chapter{Conclusion}
+\label{ch:conclusion}
+
+This dissertation set out to reproduce a single published benchmark, MAET's
+\SI{71.28}{\percent} subject-dependent multimodal accuracy on SEED-VII
+\cite{jiang2025seed7}. Failing to reproduce it honestly is what uncovered why it
+cannot be reproduced at all. Replication was line-for-line with the official
+implementation, and a five-phase investigation established that the reported figure
+is not attainable under any leak-free evaluation protocol. Architecture,
+feature pipeline and hyperparameters were each ruled out, which left evaluation
+leakage as the only mechanism large enough to account for the gap. The partial-leakage
+sweep then made the diagnosis quantitative: the reported number comes back almost
+exactly, to within 0.17 percentage points, but only under within-clip window leakage
+at a block size of about 44 windows, on the edge of a near-vertical cliff where a
+small change in the split moves accuracy by more than twenty percentage points. On
+these LDS-smoothed differential-entropy features the honest ceiling is about
+\SIrange{53}{58}{\percent}, confirmed by per-class analysis.
+
+That sharpness is itself diagnostic. Accuracy falls by roughly twenty-three
+percentage points over a change of only a handful of windows in the split, so the
+reported figure balances on a knife-edge rather than resting on a broad plateau of
+defensible protocol choices. A figure that appears at one narrow, undocumented degree
+of within-clip leakage and collapses under any stricter or looser grouping behaves
+the way artefacts behave, not the way model properties do. Such a number is hard to
+reach by a principled protocol and easy to reach by an unstated one, which is why the
+thesis treats the \SI{71.28}{\percent} as most plausibly the trace of an inadvertent
+split choice rather than a reproducible capability. No impropriety is attributed to
+the original authors.
+
+Better modelling cannot raise that ceiling either, as the leakage-robustness study
+went on to show. Three mechanistically independent methods, self-supervised
+masked-feature pretraining, a graph-convolutional model, and an intensity-aware
+variant, all remained null under the honest protocol, converging in the same narrow
+region well below the baseline. So what this work claims, centrally, is a negative: a
+carefully established null, triangulated from independent directions and paired with a
+quantified leakage--accuracy curve, is stronger evidence than an unreplicated positive
+result. The reported \SI{71.28}{\percent} reflects evaluation leakage rather than
+attainable performance, and the honest number is the one the field should carry
+forward.
+
+\section{Lessons Learned}
+\label{sec:conc-lessons}
+
+Evaluation protocol matters more than model architecture. That is the single most
+important methodological lesson here, and the numbers are lopsided enough to make the
+point on their own: protocol choices moved accuracy by tens of percentage points
+across the investigation, architectural changes by fractions of one, and the most
+consequential decision in the whole project turned out to be the granularity at which
+cross-validation folds were split. A related lesson concerns temporally correlated
+features. When a preprocessing step such as linear-dynamical-system smoothing couples
+adjacent samples, those samples are no longer independent, and splitting them at the
+wrong granularity silently leaks the test labels. That hazard extends well beyond the
+present dataset to any smoothed physiological benchmark.
+
+A further lesson is the value of reporting more than one honest number. Presenting
+both the paper-faithful baseline and the fully train/test-isolated footnote made
+clear that what counts as an honest ceiling depends on how strictly leak-free
+preprocessing is defined, and turned a potential ambiguity into a substantive
+methodological point. Kill-gated experimentation was equally useful: smoke-testing
+each candidate feature on a small cohort across several seeds before committing scarce
+compute, and stopping early when a change fell inside the seed-noise band, conserved
+effort for ideas that showed genuine signal and made an honest null a defensible
+outcome rather than an inconclusive one. Operationally, never modifying the reference
+implementation, pinning seeds and dependencies, and tying every claim to logged
+experimental evidence proved essential to attributing effects correctly and to
+producing results others can reproduce.
+
+\section{Future Work}
+\label{sec:conc-future}
+
+Most immediate is an honest cross-subject evaluation using leave-one-subject-out
+cross-validation, which measures the harder and more deployment-relevant
+generalisation setting that the subject-dependent protocol does not capture. A second is to widen the leakage audit to other members of the SEED
+family, which share SEED-VII's LDS-smoothed DE representation, and so to test whether
+the cliff shape is a reliable signature of temporal smoothing beyond the inflation
+effect already shown to generalise (Section~\ref{sec:res-external}). A third is to
+revisit raw-signal foundation models once raw EEG becomes available, and see whether
+representations learned from the raw signal recover any of the honest headroom.
+Richer eye--EEG fusion is a fourth. Eye features never pass through the temporal
+smoother and may therefore be less exposed to within-clip leakage, which makes them a
+promising and comparatively under-exploited modality.
+
+A fifth direction concerns what an honest-protocol model ought to report alongside
+its prediction. At a genuine ceiling of \SIrange{53}{58}{\percent} a system is wrong
+almost half the time, so calibrated confidence matters far more than it would at the
+inflated figure. Modern networks are poorly calibrated by default
+\cite{guo2017calibration}, a gap usually quantified as expected calibration error
+(ECE), and the standard remedies were all scoped out here: post-hoc probability
+calibration \cite{niculescu2005predicting}, deep ensembles
+\cite{lakshminarayanan2017simple}, and evidential formulations that predict their own
+uncertainty directly \cite{sensoy2018evidential}. The Monte-Carlo dropout already
+present in DAMS-GCT gives a starting point, but no calibration was measured in this
+work. Pairing the honest baseline with calibrated uncertainty would let such a model
+defer when it does not know, which is the property that matters at this accuracy.
+
+One gap is worth closing before the others. External validation needs repeating on
+an unsmoothed dataset where the honest protocol yields genuine signal, because on
+MultiPhysio-HRC the honest result sat at the majority-class floor, making the
+\SI{13.81}{pp} an inflation from a null. Establishing the same effect against a real
+baseline would complete the argument.

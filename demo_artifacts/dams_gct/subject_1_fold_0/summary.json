@@ -1,0 +1,8 @@
+{
+  "model": "dams_gct",
+  "subject_id": "1",
+  "fold_idx": 0,
+  "test_accuracy": 0.41646778042959426,
+  "protocol": "paper_like",
+  "n_test_windows": 838
+}

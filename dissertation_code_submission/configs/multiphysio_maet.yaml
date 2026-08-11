@@ -1,0 +1,83 @@
+# ============================================================
+#  MAET on MultiPhysio-HRC — External Validation of the
+#  SEED-VII Leakage Finding
+#
+#  Derived from configs/maet_seed_vii.yaml. Only the input/output
+#  dimensions and the dataset block differ; every model and training
+#  hyperparameter is held at the SEED-VII tuned values so the two
+#  leakage curves are directly comparable.
+# ============================================================
+
+dataset:
+  name: "multiphysio_hrc"
+  data_dir: "/scratch/prj/inf_emotion_recognition/DataSet/Multiphysio HRC"
+
+  # Binary target. STAI-Y1 state anxiety, split at each participant's own
+  # median trial score. See load_multiphysio_for_maet.py for why STAI beats
+  # the SAM scales here (45 usable participants vs 28 for valence).
+  num_classes: 2
+  target: "STAI"
+  label_mode: "median"
+
+  # 12-channel dry Bitbrain Diadem, 5s windows:
+  #   12 ch x {Gamma, Beta, Alpha, Theta, Delta, Samp_En, Diff_En} = 84
+  #   + 4 hemispheric ratio features (ThF3/AlP3, ThF3/AlP4, ThF4/AlP4, ThF4/AlP3)
+  #   = 88
+  eeg_dim: 88
+
+  # EEG-only validation. The eye branch is fed zeros purely to satisfy the
+  # existing MAET call signature; eye_dim=1 keeps the dead branch minimal.
+  # zscore_fit clamps zero-variance features to std=1.0 (train_maet.py:243),
+  # so the branch is a constant and cannot leak.
+  eye_dim: 1
+
+  window_seconds: 5.0   # SEED-VII is 4.0 — needed to put both leakage
+                        # curves on a common seconds axis
+
+# ── MAET model hyperparameters (unchanged from SEED-VII) ─────
+model:
+  name: "maet"
+  eeg_dim: 88
+  eye_dim: 1
+  embed_dim: 64
+  depth: 3
+  num_views: 5
+  num_heads: 4
+  mlp_ratio: 4.0
+  qkv_bias: true
+  dropout: 0.1
+  attn_drop: 0.1
+  drop_path_rate: 0.1
+  layer_scale_init_values: 0.1
+  mixffn_start_layer_index: 2
+
+# ── Training hyperparameters ────────────────────────────────
+# Matches the SEED-VII paper_like protocol used for the block-size sweep:
+# global per-subject z-score before the split, fixed epochs, no early
+# stopping. Deviating here would confound a protocol difference with a
+# dataset difference.
+training:
+  evaluation_mode: "subject_dependent"
+  num_folds: 4
+
+  optimizer: "adamw"
+  learning_rate: 0.0003      # Plan-A winning config from the SEED-VII sweep
+  weight_decay: 0.0001
+  batch_size: 64
+  epochs: 200
+  patience: 30
+  val_frac: 0.2
+
+  scheduler: "cosine_warmup"
+  warmup_epochs: 10
+
+  gradient_clip: 1.0
+  gradient_accumulation_steps: 1
+
+  use_amp: true
+  compile: false
+  # 0, deliberately. Per-participant datasets here are only ~700 windows, so
+  # spawning worker processes costs far more than it saves — and the sweep
+  # constructs a fresh DataLoader for every fold of every block size
+  # (44 participants x 4 folds x 7 block sizes = 1232 loader pairs).
+  num_workers: 0

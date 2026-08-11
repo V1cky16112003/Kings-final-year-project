@@ -17,6 +17,14 @@ The canonical evaluation harnesses are:
 
 ## 2. Reproducing The Core Thesis Results
 
+### Start here: one-command check (no dataset needed)
+Runs offline on CPU in under four seconds: environment self-test, a saved checkpoint
+scoring a held-out fold it never saw, and the recorded 20-subject results under both
+protocols.
+```bash
+python demo/reproduce_demo.py
+```
+
 ### Finding 1: The Honest Baseline (~53.40%)
 The actual generalisable capacity of the MAET architecture under a rigorously un-leaked protocol.
 ```bash
@@ -38,13 +46,12 @@ Verify the limitations of advanced architectures operating under strict un-leake
 python experiments/w3_dams_gct/train_dams_gct.py --data-dir <path>
 ```
 
-### Finding 4: CPU Uncertainty Inference Demo (W4)
-Export a demo checkpoint and verify MC-Dropout Expected Calibration Error (ECE):
+### Finding 4: Checkpoint Export (W4)
+Export the per-fold weights together with the exact standardisation statistics each
+result depends on, then pull them back locally:
 ```bash
 # HPC Context
 sbatch scripts/w4_export_checkpoint.slurm
 # Local Mac Context
 bash sync_from_hpc.sh
-python experiments/w4_inference_demo/check_calibration.py --artifacts demo_artifacts/maet/subject_1_fold_0 --model maet
-streamlit run demo/app.py
 ```
