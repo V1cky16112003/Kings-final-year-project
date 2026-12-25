@@ -422,12 +422,12 @@ Key packages in `emotion_env`:
 
 ## Interview prep docs
 
-Whenever you create or update an interview prep doc (Q&A notes, STAR scripts, project walkthroughs, study guides written for interviews), push it to the private repo `V1cky16112003/interview-prep` in the same turn using the `export-interview-prep:export-interview-prep` skill. This is standing approval for that push only.
+Whenever you create or update an interview prep doc (Q&A notes, STAR scripts, project walkthroughs, study guides written for interviews, technical due-diligence reviews, project explanations), push it to the private repo `V1cky16112003/interview-prep` in the same turn using the `export-interview-prep:export-interview-prep` skill. This is standing approval for that push only.
 
 - Name new ones `INTERVIEW_PREP_<topic>.md` so the skill's scan and `.gitignore` both catch them.
 - Never commit prep docs to this repo: it is public on GitHub. If a new one isn't matched by `.gitignore`, add it.
 - If the skill reports a CONFLICT or SECRET, or can't confirm the target is private, stop and tell the user.
-- The scan does not list `PROJECT_REVIEW.md` or `project explanation document.html`; when they change, add them to the plan file by hand.
+- Due-diligence reviews and project explanations (`PROJECT_REVIEW.md`, `project explanation document.html`) always count as interview prep.
 
 ## graphify
 
