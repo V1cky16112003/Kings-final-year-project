@@ -17,6 +17,9 @@
 
 ## 🎯 Project Goal
 
+> **UPDATE (Dec 2026):** W6 is done. The MSc Data Science is completed (distinction on project
+> and overall, 10 Nov 2026). The status block below is historical.
+>
 > **STATUS AS OF 10 JUL 2026 (W1–W5 CLOSED, W6 NEXT) — read this before anything below.**
 > All experiments are complete. The dissertation contribution is: (1) a reproducibility
 > critique proving 71.28% is a within-clip leakage artifact (cliff at block_size≈44,
@@ -383,7 +386,7 @@ closed** — see `handoff.md`'s "34.34% vs 53.40% inconsistency — RESOLVED" se
      25 Jul 2026 and appears nowhere in the chapters, so do not present it as project
      output. Code retained but unreferenced from `REPRODUCE.md`.
 5. **W5 (done, 9 Jul 2026):** codebase consolidated. Single canonical eval source of truth mapped sequentially in `REPRODUCE.md` including a robust offline pre-test in `verify_install.py`.
-6. **W6 (Next step):** dissertation write-up (runs in parallel from week 2) — hypothesis, research
+6. **W6 (done; MSc completed with distinction):** dissertation write-up (runs in parallel from week 2) — hypothesis, research
    question, contributions summary, and the leakage finding as the lead contribution.
 
 ---
@@ -416,6 +419,15 @@ Key packages in `emotion_env`:
 - **Dissertation roadmap:** `/Users/v1cky1611/.claude/plans/check-where-we-are-witty-mccarthy.md` — workstreams W1–W6, the actual source of truth for current priorities.
 - **Isolated worktrees for exploratory/diagnostic work:** when asked to work in a worktree, untracked investigation files (e.g. `experiments/maet_repro_ablation/` scripts, `handoff.md`) do NOT come along automatically — a fresh worktree only has committed history. Copy needed files in manually (plain filesystem copy, not git) and sync to a *separate* HPC directory (not `~/Kings_Final_Year_Project_Sync`) so in-flight main-line jobs are never disturbed.
 - **Bash positional-arg gotcha:** `${var:-default}` substitutes on unset OR empty string; use `${var-default}` (no colon) when an explicit empty string must mean something different from "not provided" (bit us once in a SLURM script this way).
+
+## Interview prep docs
+
+Whenever you create or update an interview prep doc (Q&A notes, STAR scripts, project walkthroughs, study guides written for interviews), push it to the private repo `V1cky16112003/interview-prep` in the same turn using the `export-interview-prep:export-interview-prep` skill. This is standing approval for that push only.
+
+- Name new ones `INTERVIEW_PREP_<topic>.md` so the skill's scan and `.gitignore` both catch them.
+- Never commit prep docs to this repo: it is public on GitHub. If a new one isn't matched by `.gitignore`, add it.
+- If the skill reports a CONFLICT or SECRET, or can't confirm the target is private, stop and tell the user.
+- The scan does not list `PROJECT_REVIEW.md` or `project explanation document.html`; when they change, add them to the plan file by hand.
 
 ## graphify
 
