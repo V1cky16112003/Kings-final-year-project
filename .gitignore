@@ -73,3 +73,6 @@ QA_Preparation.*
 PROJECT_REVIEW*
 project explanation*
 *[Dd]ue[-_ ][Dd]iligence*
+
+# Private progress notes (this repo is public)
+PROGRESS_LOG.private.md
