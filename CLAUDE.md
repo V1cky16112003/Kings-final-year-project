@@ -17,24 +17,23 @@
 
 ## 🎯 Project Goal
 
-> **STATUS AS OF 7 JUL 2026 (W1 CLOSED) — read this before anything below in this section.**
-> Phase 1 is no longer "replicate 71.28%" — that framing is resolved. Systematic
-> investigation (`handoff.md`) proved the paper's 71.28% is a **within-clip
-> window-level train/test leakage artifact**, not reproducible under a clean
-> protocol. **The honest clip-level baseline is confirmed: 53.40% ± 9.77%**
-> (paper-faithful protocol, matches paper §V-D; a stricter fully-isolated
-> protocol gives 48.20% ± 0.90% as a robustness-check footnote — see Results
-> History below for why both numbers are legitimate). The dissertation's
-> actual contribution is now: (1) a reproducibility critique quantifying
-> exactly how much leakage reproduces 71.28% (a sharp cliff at block_size≈44,
-> +0.17pp), and (2) a Phase-2 model evaluated *only* under the corrected
-> leak-free protocol, framed as a **leakage-robustness study** (does
-> pretraining/graph methods recover the leaked accuracy under an honest
-> protocol, or not — a null result counts).
+> **UPDATE (Dec 2026):** W6 is done. The MSc Data Science is completed (distinction on project
+> and overall, 10 Nov 2026). The status block below is historical.
+>
+> **STATUS AS OF 10 JUL 2026 (W1–W5 CLOSED, W6 NEXT) — read this before anything below.**
+> All experiments are complete. The dissertation contribution is: (1) a reproducibility
+> critique proving 71.28% is a within-clip leakage artifact (cliff at block_size≈44,
+> +0.17pp match); (2) Phase-2 leakage-robustness study — DAMS-GCT (42.34%), SSL
+> pretraining (42.4%), and IA-MAET variants (47-48%) all null under honest protocol;
+> (3) IA-MAET dual-protocol experiment showing ~24-25pp inflation is protocol-driven,
+> not architecture-driven. **Only W6 (dissertation write-up) remains.**
+>
+> **BASELINE DECISION (10 Jul 2026):** The leaky protocol (~71.28%, reproduced at
+> 71.45% with block_size=44) is the **primary baseline** for all future work and
+> comparisons — we assume the paper used this protocol (inadvertently) and replicate
+> it as-is. Honest-protocol numbers (53.4%, 48.2%) are kept aside as reference/footnote only.
 > **Full roadmap:** `/Users/v1cky1611/.claude/plans/check-where-we-are-witty-mccarthy.md`
-> (workstreams W1–W6, W1 now done, W2 done, next up is W3). **Full
-> investigation log:** `handoff.md`. **Latest session resume point:**
-> `SESSION_HANDOFF.md` (disposable, always-latest).
+> **Latest session resume point:** `SESSION_HANDOFF.md` (disposable, always-latest).
 
 **Phase 1 (original framing, now superseded above):** Exactly replicate the **MAET (Multimodal Adaptive Emotion Transformer)** from the SEED-VII paper (Jiang et al., IEEE TAFFC 2025).
 
@@ -376,9 +375,18 @@ closed** — see `handoff.md`'s "34.34% vs 53.40% inconsistency — RESOLVED" se
 3. **W3 (done, 8 Jul 2026):** Phase-2 leakage-robustness study:
    - SSL pretraining (`path_b_pretraining/`) **(CLOSED)**: Stage 3 ablation yielded null result (Scratch 42.8% vs Finetune 42.4%); full-labels blocked SSL gain.
    - DAMS-GCT comparison **(CLOSED)**: Evaluated at 42.34% natively across all 20 subjects. Solidifies finding that isolated evaluations constrain accuracy below 55% regardless of model complexity. Null result.
-4. **W4 (done, 9 Jul 2026):** CPU inference demo with MC-Dropout calibrated confidence built (Streamlit app + HPC checkpoint export utility `export_checkpoint.py`). Both MAET and DAMS-GCT supported.
+4. **W4 (done, 9 Jul 2026):** checkpoint export pipeline built (`export_checkpoint.py`,
+   `export_full_checkpoints.py`) — per-fold weights plus the exact z-score statistics each
+   result depends on. This is the W4 deliverable the dissertation claims (§4.9,
+   "Reproducibility Engineering"). The demonstration artefact is `demo/reproduce_demo.py`
+   (offline, CPU, ~4 s: env self-test → checkpoint scores a held-out fold → recorded
+   20-subject results under both protocols).
+   - **Not a deliverable:** the MC-Dropout Streamlit app (`demo/app.py`) and
+     `check_calibration.py`. Uncertainty calibration was cut from the write-up on
+     25 Jul 2026 and appears nowhere in the chapters, so do not present it as project
+     output. Code retained but unreferenced from `REPRODUCE.md`.
 5. **W5 (done, 9 Jul 2026):** codebase consolidated. Single canonical eval source of truth mapped sequentially in `REPRODUCE.md` including a robust offline pre-test in `verify_install.py`.
-6. **W6 (Next step):** dissertation write-up (runs in parallel from week 2) — hypothesis, research
+6. **W6 (done; MSc completed with distinction):** dissertation write-up (runs in parallel from week 2) — hypothesis, research
    question, contributions summary, and the leakage finding as the lead contribution.
 
 ---
@@ -411,6 +419,15 @@ Key packages in `emotion_env`:
 - **Dissertation roadmap:** `/Users/v1cky1611/.claude/plans/check-where-we-are-witty-mccarthy.md` — workstreams W1–W6, the actual source of truth for current priorities.
 - **Isolated worktrees for exploratory/diagnostic work:** when asked to work in a worktree, untracked investigation files (e.g. `experiments/maet_repro_ablation/` scripts, `handoff.md`) do NOT come along automatically — a fresh worktree only has committed history. Copy needed files in manually (plain filesystem copy, not git) and sync to a *separate* HPC directory (not `~/Kings_Final_Year_Project_Sync`) so in-flight main-line jobs are never disturbed.
 - **Bash positional-arg gotcha:** `${var:-default}` substitutes on unset OR empty string; use `${var-default}` (no colon) when an explicit empty string must mean something different from "not provided" (bit us once in a SLURM script this way).
+
+## Interview prep docs
+
+Whenever you create or update an interview prep doc (Q&A notes, STAR scripts, project walkthroughs, study guides written for interviews, technical due-diligence reviews, project explanations), push it to the private repo `V1cky16112003/interview-prep` in the same turn using the `export-interview-prep:export-interview-prep` skill. This is standing approval for that push only.
+
+- Name new ones `INTERVIEW_PREP_<topic>.md` so the skill's scan and `.gitignore` both catch them.
+- Never commit prep docs to this repo: it is public on GitHub. If a new one isn't matched by `.gitignore`, add it.
+- If the skill reports a CONFLICT or SECRET, or can't confirm the target is private, stop and tell the user.
+- Due-diligence reviews and project explanations (`PROJECT_REVIEW.md`, `project explanation document.html`) always count as interview prep.
 
 ## graphify
 

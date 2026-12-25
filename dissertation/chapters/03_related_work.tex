@@ -1,0 +1,179 @@
+% =====================================================================
+%  Chapter 3 — Related Work
+%  Citation keys map to [AUTHOR, YEAR] placeholders. Keys not yet in
+%  ../references.bib are flagged "% [BRACKETS: add bibentry]".
+% =====================================================================
+\chapter{Related Work}
+\label{ch:related}
+
+Four bodies of work matter here: the SEED datasets, the MAET model at the centre of
+the investigation, the two method families evaluated in the leakage-robustness
+study, and the reproducibility literature the main contribution belongs to. The
+final section states the gap between them that this work fills.
+
+\section{The SEED Dataset Family and SEED-VII}
+\label{sec:rw-seed}
+
+Progress in EEG-based emotion recognition has been driven by a small number of
+shared benchmarks, including DEAP \cite{koelstra2012deap} and the SEED family.
+The original SEED dataset \cite{zheng2015investigating} established the
+now-standard pipeline of differential-entropy features over five frequency bands
+with linear-dynamical-system smoothing, and EmotionMeter \cite{zheng2019emotiometer}
+extended it with simultaneous eye-tracking, showing that multimodal fusion improves
+recognition over either modality alone and establishing the EEG-plus-eye setting
+adopted here.
+
+SEED-VII \cite{jiang2025seed7} is the primary dataset here, with MultiPhysio-HRC
+\cite{multiphysio2025} used only for external validation in
+Section~\ref{sec:res-external}. It enlarges the label space to seven discrete
+emotions (the six basic emotions plus neutral) and adds continuous intensity labels,
+recorded across EEG and eye modalities for 20 subjects. Those intensity labels are
+what make the Intensity-Aware variant of Section~\ref{sec:approach-phase2} possible.
+The dataset is new, so few independent reproductions of its reported figures yet
+exist. That is part of what makes a reproducibility study timely.
+Table~\ref{tab:rw-datasets} in Appendix~\ref{app:reftables} situates it among public
+EEG emotion corpora: it is the largest by stimulus time and the only one carrying
+continuous intensity labels.
+
+A recurring feature of the SEED literature is the large gap between
+\textit{subject-dependent} evaluation (training and test from the same subject,
+exploiting person-specific signatures) and \textit{cross-subject} evaluation (tested
+on unseen subjects). Reported accuracies often differ by twenty percentage points or
+more between the two settings, and MAET is no exception: its subject-dependent
+multimodal figure sits well above its cross-subject counterpart
+\cite{jiang2025seed7}.
+
+\section{MAET and Multimodal EEG--Eye Fusion}
+\label{sec:rw-maet}
+
+Approaches to fusing EEG with eye signals range from early feature concatenation to
+late decision fusion, with intermediate representation-level fusion generally
+performing best \cite{poria2017review}. The Multimodal Adaptive Emotion Transformer
+(MAET) \cite{jiang2025seed7}, introduced with SEED-VII, processes each modality
+through modality-specific \textit{adaptive} transformer blocks, allows cross-modal
+interaction in a shared \textit{mixture} block, and fuses via attention over
+classification tokens (see Section~\ref{sec:approach-maet}). On SEED-VII's multimodal
+subject-dependent benchmark it is the reported state of the art. Its
+\SI{71.28}{\percent} is the claim this dissertation sets out to reproduce and explain.
+
+The published SEED-VII leaderboard (Table~\ref{tab:rw-methods} in
+Appendix~\ref{app:reftables}) shows that multimodal fusion adds \SI{13.17}{pp} over
+the best EEG-only result. But the top figure is not reachable without within-clip
+window leakage, as Chapter~\ref{ch:results} shows, which puts the whole leaderboard
+in question rather than MAET's entry alone.
+
+\section{Graph-Based Approaches to EEG Emotion Recognition}
+\label{sec:rw-graph}
+
+A prominent line of work treats the EEG montage as a graph \cite{kipf2017semi,velickovic2018graph},
+with electrodes as nodes. Regularized graph neural networks \cite{zhong2022eeg} and
+dynamical graph convolutional networks \cite{song2020eeg} learn or fix an adjacency
+over the 62 channels and report strong results on the SEED benchmarks. What they
+supply is a principled spatial inductive bias
+\cite{schirrmeister2017deep,craik2019deep} that a plain MLP over the flattened
+310-dimensional feature simply ignores. Hence the graph-convolutional DAMS-GCT model
+in the comparison.
+
+Those reported gains, however, are frequently obtained under protocols vulnerable to
+within-clip window leakage. A spatial-graph prior can appear to help when the
+accuracy it is credited with was inflated by leakage common to every model under
+that protocol. Chapter~\ref{ch:results} finds exactly that: once the leakage is
+removed the graph prior recovers none of the lost accuracy, which leaves open how
+much of the published graph-model advantage is genuine and how much is a protocol
+artefact.
+
+\section{Self-Supervised and Masked Pretraining for EEG}
+\label{sec:rw-ssl}
+
+Self-supervised pretraining, in which a model learns from unlabelled data through a
+pretext task before fine-tuning on the labelled objective, has reshaped NLP
+\cite{devlin2019bert} and computer vision \cite{he2022masked,chen2020simple}, and
+has been carried into EEG via masked pretraining and foundation-model efforts
+\cite{bao2022beit}. Its promise lies in the \textit{low-label} regime, where a
+representation learned from abundant unlabelled data substantially improves
+downstream accuracy.
+
+That promise is also the reason to doubt it will help on SEED-VII in the
+subject-dependent setting. Each subject contributes several thousand labelled
+windows, so the labelled signal is already dense. SSL helps when labels are scarce.
+Here they are not. The masked-feature pretraining experiment of
+Section~\ref{sec:approach-phase2} tests the point directly, and its null result
+(Chapter~\ref{ch:results}) matches the wider finding that self-supervision benefits
+shrink as labelled data become plentiful. Foundation models
+trained on \textit{raw} EEG were excluded for a more mundane reason: this project has
+access only to 310-dimensional DE features (Section~\ref{sec:approach-repro}).
+
+\section{Reproducibility and Data Leakage in Machine Learning}
+\label{sec:rw-repro}
+
+The contribution of this dissertation belongs to the reproducibility and
+data-leakage literature \cite{kapoor2023leakage}. Leakage is among the most
+consequential causes of over-optimistic results, and several works have proposed
+taxonomies finding it widespread and frequently undetected \cite{kapoor2023leakage}.
+Leakage from splitting temporally correlated samples across the train/test boundary
+is a well-recognised hazard in physiological-signal machine learning
+\cite{kapoor2023leakage}, where the correct splitting unit is the independent
+recording or trial, not the correlated sample.
+
+Table~\ref{tab:rw-leakage} maps the four common leakage families
+\cite{kapoor2023leakage} onto this project. Three are controlled for; only the fourth
+is under investigation. Within-clip window leakage is a specific and unusually acute
+case of that fourth family, amplified by LDS smoothing that drives adjacent windows
+toward near-duplication. The mechanism is not new in kind. What this work adds is its
+severity and its exact quantification on one published benchmark.
+
+\begin{table}[t]
+    \centering
+    \caption{Families of data leakage from the reproducibility literature
+    \cite{kapoor2023leakage} and the status of each in this project.}
+    \label{tab:rw-leakage}
+    \begin{tabular}{@{}p{0.13\textwidth}p{0.40\textwidth}p{0.40\textwidth}@{}}
+        \toprule
+        Family & Mechanism & Standing in this work \\
+        \midrule
+        Pre\-processing
+            & A transformation is fitted over the combined data before the split, so
+              test statistics inform training.
+            & Present in the first run as a dataset-wide $z$-score, then removed
+              (Section~\ref{sec:res-broken}). \\
+        \addlinespace
+        Selection
+            & The held-out fold is consulted during model selection, for instance by
+              early stopping on it.
+            & Present in the first run, then removed; the test fold is never used for
+              selection thereafter. \\
+        \addlinespace
+        Subject
+            & Recordings from one individual fall on both sides of the split, allowing
+              person-specific shortcuts.
+            & Present by design. All evaluation here is subject-dependent, following
+              the benchmark being reproduced. \\
+        \addlinespace
+        Temporal
+            & Samples adjacent in time are separated by the split, so a test sample has
+              a near-twin in training.
+            & The central finding. Within-clip DE windows are driven to
+              near-duplication by LDS smoothing. \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Within EEG-ML specifically, methodological critiques have warned that
+subject-dependent evaluation and improper cross-validation inflate reported
+accuracies \cite{lotte2018review}. Much of the reproducibility literature documents
+\textit{that} leakage occurs and \textit{how} to avoid it. Far fewer studies take a
+single published number, prove it is a leakage artefact, and then measure the precise
+leakage--accuracy relationship that reproduces it.
+
+\section{The Gap This Work Fills}
+\label{sec:rw-gap}
+
+SEED-VII's headline multimodal benchmark has not been independently and rigorously
+reproduced. The graph-based and self-supervised methods that dominate recent
+EEG-emotion research report their gains under protocols that are, in many cases,
+vulnerable to within-clip leakage, which leaves their honest advantage unclear. And
+the reproducibility literature, for all that it documents the phenomenon, rarely pins
+a specific published figure to a specific quantified degree of leakage. What follows
+supplies both halves of the missing account: an honest leak-free baseline, and a
+leakage--accuracy curve that reproduces the reported figure almost exactly at one
+fragile operating point.

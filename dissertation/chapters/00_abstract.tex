@@ -1,0 +1,52 @@
+% Abstract (excluded from main-body word count).
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+On the SEED-VII dataset, the Multimodal Adaptive Emotion Transformer (MAET)
+reports a subject-dependent accuracy of \SI{71.28}{\percent} for multimodal
+EEG--eye emotion recognition. Re-evaluated under a corrected, leak-free protocol,
+the same architecture reaches \SI{53.40}{\percent} $\pm$ \SI{9.77}{\percent}.
+This dissertation traces the whole 18 percentage point gap, across five phases of
+investigation, to within-clip window-level leakage between train and test.
+Linear-dynamical-system smoothing of the differential-entropy features is what
+introduces it.
+
+Architecture differences account for roughly 0.5\,pp of the gap. Feature-pipeline
+errors and hyperparameter choices account for none of the rest, the latter carrying
+an oracle ceiling of \SI{58.21}{\percent}. Split the folds at individual-window
+granularity instead and accuracy reaches \SI{100}{\percent}, which can happen only
+if adjacent windows inside a clip are near-duplicates. A partial-leakage block-size
+sweep over all 20 subjects then puts a number on the relationship: accuracy climbs
+from the honest baseline to the paper's target across a sharp cliff between block
+sizes 44 and 64, a drop of roughly 23 percentage points. At block size
+$\approx$44 the reported \SI{71.28}{\percent} returns to within 0.17 percentage
+points, equivalent to $\approx$\SI{176}{\second} of leaked temporal context per
+split boundary. Paired Wilcoxon tests confirm the effect across all 20 subjects
+($W=0$, $p < 2\times10^{-6}$, Cohen's $d = 3.72$).
+
+Three mechanistically independent approaches are then evaluated under the honest
+protocol: self-supervised masked-feature pretraining, the DAMS-GCT
+graph-convolutional model, and an intensity-aware MAET variant. All three are null,
+and all three land in the \SIrange{42}{48}{\percent} range. The honest ceiling of
+\SIrange{53}{58}{\percent} therefore belongs to the differential-entropy feature
+set and the clip-level evaluation protocol rather than to any model architecture,
+and the inflation each protocol induces is almost identical across architecturally
+unrelated models: $+23.19$\,pp for MAET against $+22.82$\,pp for DAMS-GCT, which is
+what the partitioning-scheme diagnosis predicts.
+
+The mechanism also generalises beyond SEED-VII. On MultiPhysio-HRC (44
+participants, an industrial human--robot-collaboration stress task, dry EEG with no
+LDS smoothing), window-level splitting again inflates accuracy, by \SI{13.81}{pp}
+($p = 1.15\times10^{-8}$, $d = 1.115$). The sharp cliff does not reappear, which
+fits LDS smoothing amplifying within-trial temporal redundancy rather than creating
+it. What makes this the more damaging case is the honest result:
+\SI{63.88}{\percent} against a majority-class floor of \SI{61.56}{\percent},
+$p = 0.448$, a null. Leakage can manufacture an apparently strong classifier out of
+data on which the model has no discriminative power at all.
+
+A reproduction guide and a consolidated codebase with pinned seeds and documented
+evaluation paths accompany the analysis. The central contribution is the account
+itself: a quantified, step-by-step reconstruction of how a published benchmark
+figure comes about and why it is an artefact. The reported \SI{71.28}{\percent}
+survives only at one fragile operating point on an accuracy cliff, and that is how
+evaluation-leakage artefacts behave.

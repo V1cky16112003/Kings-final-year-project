@@ -1,0 +1,59 @@
+{
+  "significance_tests": {
+    "method": "Wilcoxon signed-rank, paired, n=20 subjects",
+    "correction": "Bonferroni, 4 comparisons, alpha_corrected=0.0125",
+    "tests": [
+      {
+        "comparison": "MAET leaky(b44) vs MAET honest(b64)",
+        "mean_a": 0.7145,
+        "mean_b": 0.4825,
+        "mean_diff_pp": 23.19,
+        "ci_95": [
+          20.56,
+          25.92
+        ],
+        "W": 0.0,
+        "p": 1.9073e-06,
+        "cohens_d": 3.72,
+        "significant_bonferroni": true
+      },
+      {
+        "comparison": "MAET honest(b64) vs DAMS-GCT honest(b64)",
+        "mean_a": 0.4825,
+        "mean_b": 0.4403,
+        "mean_diff_pp": 4.22,
+        "ci_95": [
+          1.35,
+          7.1
+        ],
+        "W": 39.0,
+        "p": 0.012079,
+        "cohens_d": 0.636,
+        "significant_bonferroni": true
+      },
+      {
+        "comparison": "MAET leaky(b44) vs DAMS-GCT leaky(b44)",
+        "mean_a": 0.7145,
+        "mean_b": 0.6685,
+        "mean_diff_pp": 4.6,
+        "ci_95": [
+          2.95,
+          6.38
+        ],
+        "W": 10.0,
+        "p": 8.2016e-05,
+        "cohens_d": 1.135,
+        "significant_bonferroni": true
+      },
+      {
+        "comparison": "MAET honest(b64) vs chance (14.3%)",
+        "mean_a": 0.4825,
+        "chance": 0.1429,
+        "mean_diff_pp": 33.97,
+        "W": 210.0,
+        "p": 9.5367e-07,
+        "significant_bonferroni": true
+      }
+    ]
+  }
+}

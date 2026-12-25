@@ -1,19 +1,19 @@
-"""
-pretrain.py — Self-supervised masked-feature reconstruction for MAET
-====================================================================
-Path B (see pretrainedmodelapproach.md for the deferred Path A).
-
-The SEED-VII inputs are already feature-engineered (310-dim DE EEG, 33-dim eye),
-not raw signal — so off-the-shelf raw-EEG foundation models (LaBraM, BENDR, …)
-do not drop in. Instead we pretrain the MAET *encoder* with a tabular masked
-autoencoder objective on the pooled, unlabelled windows of all subjects, then
-fine-tune per subject with the existing supervised pipeline.
-
-This module wraps a standard ``MAET`` (built via ``build_maet``) and reuses its
-``forward_encoder`` seam — the encoder weights it learns load straight back into
-a fresh ``MAET`` via ``load_state_dict(strict=False)``, leaving the classifier
-head freshly initialised.
-"""
+# Self-supervised masked-feature reconstruction for MAET.
+#
+# This is Path B. See pretrainedmodelapproach.md for Path A, which was
+# deferred.
+#
+# The SEED-VII inputs are already feature-engineered, 310-dim DE for EEG and
+# 33-dim for eye, rather than raw signal. That rules out the off-the-shelf
+# raw-EEG foundation models such as LaBraM and BENDR, which simply do not drop
+# in. So instead the MAET encoder is pretrained with a tabular masked
+# autoencoder objective over the pooled unlabelled windows from all subjects,
+# and then finetuned per subject through the existing supervised pipeline.
+#
+# The module wraps a standard MAET built by build_maet and reuses its
+# forward_encoder seam. The encoder weights it produces load straight back into
+# a fresh MAET with load_state_dict(strict=False), which leaves the classifier
+# head newly initialised.
 
 import torch
 import torch.nn as nn
@@ -36,19 +36,20 @@ ENCODER_PREFIXES = (
 
 
 def is_encoder_key(key: str) -> bool:
-    """True if a state_dict key belongs to the MAET encoder (not a task head)."""
+    # True if a state_dict key belongs to the MAET encoder rather than a task head.
     return any(key.startswith(p) for p in ENCODER_PREFIXES)
 
 
 class MAETPretrainer(nn.Module):
-    """Masked-feature autoencoder built around the MAET encoder.
-
-    forward(masked_eeg, masked_eye) -> (recon_eeg (B,310), recon_eye (B,33))
-
-    The encoder is exercised in multimodal mode so the Mixture block (cross-modal
-    FFN) is pretrained too. Per-modality token groups are mean-pooled into a
-    single vector that a linear head maps back to the full feature dimension.
-    """
+    # Masked-feature autoencoder built around the MAET encoder.
+    #
+    # forward(masked_eeg, masked_eye) gives back
+    # (recon_eeg (B, 310), recon_eye (B, 33)).
+    #
+    # The encoder runs in multimodal mode deliberately, so the Mixture block
+    # and its cross-modal FFN get pretrained as well. Each modality's token
+    # group is mean-pooled into one vector, and a linear head maps that back up
+    # to the full feature dimension.
 
     def __init__(self, config: dict):
         super().__init__()
@@ -72,8 +73,8 @@ class MAETPretrainer(nn.Module):
         return self.recon_eeg(eeg_feat), self.recon_eye(eye_feat)
 
     def encoder_state_dict(self):
-        """State dict of just the encoder weights, keyed exactly as in MAET so it
-        loads via ``MAET.load_state_dict(..., strict=False)``."""
+        # Just the encoder weights, keyed exactly as MAET keys them, so the
+        # result loads via MAET.load_state_dict(..., strict=False).
         return {
             k: v.detach().cpu()
             for k, v in self.maet.state_dict().items()

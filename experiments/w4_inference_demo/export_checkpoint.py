@@ -1,39 +1,40 @@
 #!/usr/bin/env python3
-"""
-export_checkpoint.py — W4: persist deployable model artifacts
-=============================================================
-For one showcase subject + one showcase fold (held out as the "unseen" test
-set for the demo), trains MAET and/or DAMS-GCTAdapter under the SAME
-`paper_like` protocol that produced the headline baselines
-
-    MAET      53.40% ± 9.77%  (experiments/maet_repro_ablation/run_ablation.py)
-    DAMS-GCT  42.34%          (experiments/w3_dams_gct/train_dams_gct.py)
-
-then persists everything the CPU inference demo needs to reload and run on a
-laptop with no dataset/GPU:
-
-    <output_dir>/<model>/subject_<sid>_fold_<f>/model.pt        (state_dict)
-    <output_dir>/<model>/subject_<sid>_fold_<f>/norm_stats.json  (eeg/eye mean+std)
-    <output_dir>/<model>/subject_<sid>_fold_<f>/model_config.json
-    <output_dir>/<model>/subject_<sid>_fold_<f>/test_windows.npz
-    <output_dir>/<model>/subject_<sid>_fold_<f>/summary.json
-
-`paper_like` = global per-subject z-score (fit on ALL of the subject's
-windows ONCE before the fold split, matching paper §V-D), no val carve-out,
-fixed epochs, final model (not early-stopped).  This is leak-free for the
-showcase fold because the fold split itself is clip-level and test clips are
-never seen in training (z-score stats come from the whole subject incl. test
-clips, which is exactly what the paper does — the leakage that mattered was
-within-clip window overlap, not z-score stats; see handoff.md).
-
-The demo's own example windows are taken from the showcase TEST fold, so
-they are genuinely unseen by that checkpoint.
-
-Usage (HPC):
-    python export_checkpoint.py --model both --subject 1 --fold 0 \
-        --data-dir /scratch/prj/inf_emotion_recognition/DataSet/SEED-VII \
-        --output-dir demo_artifacts
-"""
+# W4: persist deployable model artifacts.
+#
+# Picks one showcase subject and one showcase fold, held out as the "unseen"
+# test set for the demo, and trains MAET and/or DAMS-GCTAdapter on the rest
+# under the same `paper_like` protocol that produced the headline baselines:
+#
+#     MAET      53.40% ± 9.77%  (experiments/maet_repro_ablation/run_ablation.py)
+#     DAMS-GCT  42.34%          (experiments/w3_dams_gct/train_dams_gct.py)
+#
+# It then writes out everything the CPU inference demo needs to reload and run
+# on a laptop with no dataset and no GPU:
+#
+#     <output_dir>/<model>/subject_<sid>_fold_<f>/model.pt         state_dict
+#     <output_dir>/<model>/subject_<sid>_fold_<f>/norm_stats.json  eeg/eye mean+std
+#     <output_dir>/<model>/subject_<sid>_fold_<f>/model_config.json
+#     <output_dir>/<model>/subject_<sid>_fold_<f>/test_windows.npz
+#     <output_dir>/<model>/subject_<sid>_fold_<f>/summary.json
+#
+# `paper_like` means a global per-subject z-score, fit once over ALL of the
+# subject's windows before the fold split (paper §V-D), with no val carve-out,
+# fixed epochs, and the final model rather than an early-stopped one.
+#
+# That is still leak-free for the showcase fold, which is worth spelling out
+# since it looks wrong at first glance. The fold split is clip-level and the
+# test clips are never trained on. The z-score statistics do include the test
+# clips, but that is exactly what the paper does, and the leakage that actually
+# mattered was within-clip window overlap rather than z-score statistics. See
+# handoff.md for the evidence.
+#
+# The demo's example windows come from the showcase TEST fold, so that
+# checkpoint has genuinely never seen them.
+#
+# Usage (HPC):
+#     python export_checkpoint.py --model both --subject 1 --fold 0 \
+#         --data-dir /scratch/prj/inf_emotion_recognition/DataSet/SEED-VII \
+#         --output-dir demo_artifacts
 
 import argparse
 import json
@@ -67,10 +68,11 @@ logging.basicConfig(
 logger = logging.getLogger("w4_export")
 
 
-# ── config building: mirror each model's canonical script ───────────────────
+# config building: mirror each model's canonical script
 
 def build_maet_config(args):
-    """Merge the MAET base yaml + CLI overrides (same keys build_maet reads)."""
+    # Merge the MAET base yaml with the CLI overrides, using the same keys
+    # build_maet reads.
     with open(args.config) as f:
         config = yaml.safe_load(f)
     config["_config_path"] = args.config
@@ -84,7 +86,8 @@ def build_maet_config(args):
 
 
 def build_dams_config(args):
-    """Mirror experiments/w3_dams_gct/train_dams_gct.py's config assembly."""
+    # Assemble the config the same way experiments/w3_dams_gct/train_dams_gct.py
+    # does, so the two stay in step.
     with open(args.config) as f:
         config = yaml.safe_load(f)
     with open(args.dams_config) as f:
@@ -101,14 +104,15 @@ def build_dams_config(args):
     return config
 
 
-# ── training for one showcase fold, paper_like protocol ───────────────────────
+# training for one showcase fold, paper_like protocol
 
 def train_showcase(model_factory, model_name, config, subj, fold_idx, device):
-    """Train `model` on the 3 non-showcase folds (paper_like) and return it loaded.
-
-    Returns (model, norm_stats, test_windows) where test_windows is the RAW
-    (un-normalised) showcase test fold — the demo applies norm_stats itself.
-    """
+    # Train the model on the 3 non-showcase folds under paper_like, and hand it
+    # back loaded.
+    #
+    # Returns (model, norm_stats, test_windows). test_windows is the RAW,
+    # un-normalised showcase test fold, because the demo applies norm_stats on
+    # its own end.
     sid = subj["subject_id"]
     eeg_raw, eye_raw = subj["eeg"], subj["eye"]
     labels = subj["labels"]
@@ -149,7 +153,7 @@ def train_showcase(model_factory, model_name, config, subj, fold_idx, device):
     )
     logger.info("[%s] showcase fold test accuracy: %.4f", model_name, result["accuracy"])
 
-    # Raw (un-normalised) showcase test windows — demo re-applies norm_stats.
+    # Raw (un-normalised) showcase test windows, demo re-applies norm_stats.
     test_windows = {
         "eeg": eeg_raw[test_mask],
         "eye": eye_raw[test_mask],
@@ -159,11 +163,12 @@ def train_showcase(model_factory, model_name, config, subj, fold_idx, device):
     return model, norm_stats, test_windows, float(result["accuracy"])
 
 
-# ── persistence ──────────────────────────────────────────────────────────────
+# persistence
 
 def save_artifacts(model, config, norm_stats, test_windows, acc,
                    model_name, sid, fold_idx, out_dir):
-    """Write model.pt + norm_stats.json + model_config.json + test_windows.npz."""
+    # Write out model.pt, norm_stats.json, model_config.json and
+    # test_windows.npz.
     sub_dir = os.path.join(out_dir, model_name, f"subject_{sid}_fold_{fold_idx}")
     os.makedirs(sub_dir, exist_ok=True)
 
@@ -203,7 +208,7 @@ def save_artifacts(model, config, norm_stats, test_windows, acc,
     return sub_dir
 
 
-# ── main ─────────────────────────────────────────────────────────────────────
+# main
 
 MODELS = {
     "maet": ("maet", build_maet, build_maet_config),

@@ -1,18 +1,14 @@
-"""
-Peripheral Signal Encoders
-===========================
-CNN + BiLSTM encoders for non-EEG physiological signals.
-"""
+# Peripheral signal encoders: CNN plus BiLSTM, for the physiological signals
+# that are not EEG.
 
 import torch
 import torch.nn as nn
 
 
 class PeripheralEncoder(nn.Module):
-    """
-    Encoder for peripheral physiological signals (EDA, BVP, ECG, TEMP, RESP, EMG).
-    Architecture: 1D CNN blocks → BiLSTM → embedding.
-    """
+    # Encoder for the peripheral physiological signals: EDA, BVP, ECG, TEMP,
+    # RESP and EMG. The signal passes through 1D CNN blocks, then a BiLSTM,
+    # then out as an embedding.
 
     def __init__(
         self,
@@ -53,10 +49,7 @@ class PeripheralEncoder(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """
-        Args:  x: (batch, n_channels, seq_len)
-        Returns: (batch, hidden_dim)
-        """
+        # x is (batch, n_channels, seq_len). Returns (batch, hidden_dim).
         out = self.cnn(x)
         out = out.transpose(1, 2)
         _, (h_n, _) = self.lstm(out)

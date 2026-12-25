@@ -1,17 +1,17 @@
-"""
-DAMS-GCT — Dual-Attention Multi-Scale Graph Convolutional Transformer
-=====================================================================
-Main model class that wires together:
-  1. Dynamic Graph Encoder (EEG spatial/frequency modelling)
-  2. Peripheral Encoders (CNN+BiLSTM for ECG, EDA, EMG, RESP)
-  3. Multi-Scale Temporal Transformer (temporal dynamics)
-  4. Cross-Modal Attention Fusion (with modality dropout)
-  5. Evidential Uncertainty Heads (Dirichlet classification + NIG regression)
-
-Configurable for:
-  - SEED-VII (62-ch EEG + eye tracking, 7-class)
-  - MultiPhysio-HRC (32-ch EEG + ECG + EDA + EMG + RESP + facial, VAD regression)
-"""
+# DAMS-GCT, the dual-attention multi-scale graph convolutional transformer.
+#
+# This is the top-level model class. It does very little itself, and mostly
+# just wires together five pieces:
+#   1. the dynamic graph encoder, for EEG spatial and frequency structure
+#   2. the peripheral encoders (CNN+BiLSTM) for ECG, EDA, EMG and RESP
+#   3. the multi-scale temporal transformer, for temporal dynamics
+#   4. cross-modal attention fusion, with modality dropout
+#   5. evidential uncertainty heads: Dirichlet for classification, NIG for
+#      regression
+#
+# The config decides which dataset it is set up for, either SEED-VII (62-ch
+# EEG plus eye tracking, 7 classes) or MultiPhysio-HRC (32-ch EEG plus ECG,
+# EDA, EMG, RESP and facial, regressing VAD).
 
 from typing import Dict, List, Optional
 
@@ -26,12 +26,11 @@ from .uncertainty import EvidentialClassifier, EvidentialRegressor
 
 
 class DAMSGCT(nn.Module):
-    """
-    Full DAMS-GCT architecture.
-
-    Input:  Dict of modality tensors (EEG, ECG, EDA, etc.)
-    Output: Dict with predictions, uncertainty estimates, and attention weights
-    """
+    # The full DAMS-GCT architecture.
+    #
+    # Takes a dict of modality tensors (EEG, ECG, EDA and so on) and returns a
+    # dict holding the predictions, the uncertainty estimates and the attention
+    # weights.
 
     def __init__(
         self,
@@ -73,7 +72,7 @@ class DAMSGCT(nn.Module):
         # Count total modality streams for fusion
         num_modality_streams = 0
 
-        # ── 1. Dynamic Graph Encoder (for EEG) ──
+        # 1. Dynamic Graph Encoder (for EEG)
         if self.has_eeg:
             self.graph_encoder = DynamicGraphEncoder(
                 num_channels=num_eeg_channels,
@@ -89,7 +88,7 @@ class DAMSGCT(nn.Module):
             # EEG temporal projection
             self.eeg_temporal_proj = nn.Linear(hidden_dim, fusion_dim)
 
-        # ── 2. Peripheral Encoders ──
+        # 2. Peripheral Encoders
         if self.has_peripheral:
             self.peripheral_encoders = nn.ModuleDict()
             for mod_name in self.peripheral_modalities:
@@ -106,7 +105,7 @@ class DAMSGCT(nn.Module):
                 for mod in self.peripheral_modalities
             })
 
-        # ── 3. Multi-Scale Temporal Transformer ──
+        # 3. Multi-Scale Temporal Transformer
         self.temporal_transformer = MultiScaleTemporalTransformer(
             input_dim=fusion_dim,
             d_model=fusion_dim,
@@ -118,7 +117,7 @@ class DAMSGCT(nn.Module):
             output_dim=fusion_dim,
         )
 
-        # ── 4. Cross-Modal Attention Fusion ──
+        # 4. Cross-Modal Attention Fusion
         # Ensure at least 2 modality streams
         num_fusion_inputs = max(num_modality_streams, 2)
         self.fusion = CrossModalAttentionFusion(
@@ -129,7 +128,7 @@ class DAMSGCT(nn.Module):
             dropout=dropout * 0.3,
         )
 
-        # ── 5. Uncertainty Heads ──
+        # 5. Uncertainty Heads
         if uncertainty_method in ("evidential_cls", "both"):
             self.cls_head = EvidentialClassifier(
                 input_dim=fusion_dim,
@@ -164,17 +163,13 @@ class DAMSGCT(nn.Module):
         modality_inputs: Optional[Dict[str, torch.Tensor]] = None,
         return_attention: bool = False,
     ) -> Dict[str, torch.Tensor]:
-        """
-        Args:
-            inputs: Primary input tensor (batch, channels, seq_len).
-                    For single-modality: direct EEG or peripheral signal.
-            modality_inputs: Optional dict of named modality tensors.
-                             Keys: 'EEG', 'ECG', 'EDA', etc.
-            return_attention: Whether to return attention weights.
-
-        Returns:
-            Dict with predictions, uncertainties, and optional attention info.
-        """
+        # inputs is the primary tensor, (batch, channels, seq_len). In the
+        # single-modality case that is the EEG or peripheral signal directly.
+        # modality_inputs is an optional dict keyed by 'EEG', 'ECG', 'EDA' etc.
+        # return_attention controls whether attention weights come back.
+        #
+        # Returns a dict of predictions and uncertainties, plus the attention
+        # info if it was asked for.
         modality_embeddings = []
         attention_info = {}
 
@@ -182,7 +177,7 @@ class DAMSGCT(nn.Module):
         if modality_inputs is None:
             modality_inputs = {"primary": inputs}
 
-        # ── Graph Encoder for EEG ──
+        # Graph Encoder for EEG
         eeg_input = modality_inputs.get("EEG", None)
         if eeg_input is None and self.has_eeg and "primary" in modality_inputs:
             eeg_input = modality_inputs["primary"]
@@ -211,7 +206,7 @@ class DAMSGCT(nn.Module):
                 if "frequency_attention" in graph_out:
                     attention_info["frequency_attention"] = graph_out["frequency_attention"]
 
-        # ── Peripheral Encoders ──
+        # Peripheral Encoders
         if self.has_peripheral:
             for mod_name in self.peripheral_modalities:
                 mod_input = modality_inputs.get(mod_name, None)
@@ -247,7 +242,7 @@ class DAMSGCT(nn.Module):
         if not modality_embeddings:
             raise ValueError("No valid modality inputs provided")
 
-        # ── Multi-Scale Temporal Transformer ──
+        # Multi-Scale Temporal Transformer
         # Create multi-scale views from the embeddings
         # Use the first embedding as temporal signal representative
         primary_embed = modality_embeddings[0]
@@ -270,14 +265,14 @@ class DAMSGCT(nn.Module):
         # Add temporal embedding as a modality stream
         modality_embeddings.append(temporal_embed)
 
-        # ── Cross-Modal Fusion ──
+        # Cross-Modal Fusion
         fusion_out = self.fusion(modality_embeddings, return_weights=return_attention)
         fused = fusion_out["embedding"]
 
         if return_attention and "attention_weights" in fusion_out:
             attention_info["cross_modal_weights"] = fusion_out["attention_weights"]
 
-        # ── Uncertainty Heads ──
+        # Uncertainty Heads
         result = {"fused_embedding": fused}
 
         if self.uncertainty_method in ("evidential_cls", "both"):
@@ -315,15 +310,10 @@ class DAMSGCT(nn.Module):
         return result
 
     def _extract_node_features(self, eeg_raw: torch.Tensor) -> torch.Tensor:
-        """
-        Extract simple node-level features from raw EEG.
-
-        Args:
-            eeg_raw: (batch, num_channels, num_samples)
-
-        Returns:
-            (batch, num_channels, 5) — mean, std, min, max, rms per channel
-        """
+        # Cheap node-level features straight off the raw EEG.
+        #
+        # eeg_raw is (batch, num_channels, num_samples). Comes back as
+        # (batch, num_channels, 5): mean, std, min, max and rms per channel.
         mean = eeg_raw.mean(dim=-1, keepdim=True)
         std = eeg_raw.std(dim=-1, keepdim=True)
         vmin = eeg_raw.min(dim=-1, keepdim=True).values
@@ -334,15 +324,8 @@ class DAMSGCT(nn.Module):
 
 
 def build_dams_gct(config: dict) -> DAMSGCT:
-    """
-    Factory function — build DAMS-GCT from a config dict.
-
-    Args:
-        config: Full config (merged base + dataset YAML).
-
-    Returns:
-        DAMSGCT model instance.
-    """
+    # Build a DAMSGCT from a config dict. config is the full merged config,
+    # base plus the dataset YAML.
     dataset_cfg = config.get("dataset", {})
     model_cfg = config.get("model", {})
     gcn_cfg = model_cfg.get("graph_encoder", {})
@@ -393,18 +376,15 @@ def build_dams_gct(config: dict) -> DAMSGCT:
     )
 
 
-# ── SEED-VII eye-tracking bridge ──────────────────────────────────────────────
+# SEED-VII eye-tracking bridge
 
 class EyeFeatureEncoder(nn.Module):
-    """Encode static 33-dim eye-tracking feature vectors into embedding space.
-
-    SEED-VII eye features are per-window static vectors (not continuous time-
-    series), so PeripheralEncoder (CNN+BiLSTM) is incompatible. This simple
-    two-layer MLP projects the 33-dim vector to fusion_dim with LayerNorm.
-
-    Input:  (batch, 33)
-    Output: (batch, fusion_dim)
-    """
+    # Encode the static 33-dim eye-tracking vectors into the embedding space.
+    #
+    # The SEED-VII eye features are one static vector per window rather than a
+    # continuous time series, which rules out PeripheralEncoder and its
+    # CNN+BiLSTM. A two-layer MLP with LayerNorm is enough here: it takes
+    # (batch, 33) and gives back (batch, fusion_dim).
 
     def __init__(self, in_dim: int = 33, hidden_dim: int = 128,
                  fusion_dim: int = 256, dropout: float = 0.1):
@@ -423,36 +403,35 @@ class EyeFeatureEncoder(nn.Module):
 
 
 class DAMSGCTAdapter(nn.Module):
-    """Thin adapter that makes DAMS-GCT drop-in compatible with train_one_fold.
-
-    train_one_fold (root train_maet.py) calls:
-        out = model(eeg=eeg_b, eye=eye_b)
-        loss = criterion(out["logits"], lbl_b)
-
-    DAMSGCT.forward expects modality_inputs: dict{"EEG": ..., ...} and its
-    output has uncertainty sub-dicts, not a bare "logits" key.
-
-    This adapter:
-      - Reshapes EEG from (B, 310) → (B, 62, 5) for the GCN graph encoder
-      - Encodes eye (B, 33) via EyeFeatureEncoder → (B, fusion_dim)
-      - Fuses EEG embedding + eye embedding through a CrossModalAttentionFusion
-        (bypassing DAMSGCT's peripheral_encoders entirely, since those expect
-        time-series, not static vectors)
-      - Returns {"logits": (B, num_classes), "probs": (B, num_classes)} to
-        satisfy train_one_fold's contract unchanged
-
-    Parameters
-    ----------
-    num_classes : int      — 7 for SEED-VII
-    eeg_channels : int     — 62
-    eeg_bands : int        — 5 (delta/theta/alpha/beta/gamma DE)
-    eye_dim : int          — 33
-    hidden_dim : int       — GCN hidden width
-    fusion_dim : int       — shared embedding dimension for fusion
-    num_gcn_layers : int
-    num_heads : int        — attention heads (GCN + fusion)
-    dropout : float
-    """
+    # Thin adapter so DAMS-GCT drops straight into train_one_fold.
+    #
+    # train_one_fold, over in the root train_maet.py, calls:
+    #     out = model(eeg=eeg_b, eye=eye_b)
+    #     loss = criterion(out["logits"], lbl_b)
+    #
+    # DAMSGCT.forward does not fit that. It wants modality_inputs as a dict
+    # like {"EEG": ...}, and its output nests the uncertainty results rather
+    # than exposing a plain "logits" key.
+    #
+    # So this adapter reshapes the EEG from (B, 310) to (B, 62, 5) for the GCN,
+    # runs the eye vector (B, 33) through EyeFeatureEncoder to get
+    # (B, fusion_dim), and fuses the two with a CrossModalAttentionFusion. It
+    # skips DAMSGCT's peripheral_encoders completely, since those want time
+    # series and the eye features are static vectors. What comes out is
+    # {"logits": (B, num_classes), "probs": (B, num_classes)}, which is exactly
+    # what train_one_fold already expects.
+    #
+    # Parameters
+    # ----------
+    # num_classes : int      7 for SEED-VII
+    # eeg_channels : int     62
+    # eeg_bands : int        5, the delta/theta/alpha/beta/gamma DE bands
+    # eye_dim : int          33
+    # hidden_dim : int       GCN hidden width
+    # fusion_dim : int       shared embedding dimension for fusion
+    # num_gcn_layers : int
+    # num_heads : int        attention heads, used by both GCN and fusion
+    # dropout : float
 
     def __init__(
         self,
@@ -512,16 +491,11 @@ class DAMSGCTAdapter(nn.Module):
         print(f"DAMSGCTAdapter: {total:,} params ({trainable:,} trainable)")
 
     def forward(self, eeg: torch.Tensor, eye: torch.Tensor) -> Dict[str, torch.Tensor]:
-        """
-        Args:
-            eeg : (B, 310)  — flattened DE features (62 channels × 5 bands)
-            eye : (B, 33)   — static eye-tracking feature vector
-
-        Returns:
-            dict with "logits" (B, num_classes) and "probs" (B, num_classes)
-        """
+        # eeg is (B, 310), the flattened DE features, 62 channels by 5 bands.
+        # eye is (B, 33), the static eye-tracking vector.
+        # Returns a dict with "logits" and "probs", both (B, num_classes).
         B = eeg.shape[0]
-        # Reshape flat 310-dim → (B, 62, 5) graph node features
+        # Flat 310-dim back out to (B, 62, 5) graph node features
         eeg_nodes = eeg.view(B, self.eeg_channels, self.eeg_bands)
 
         # EEG branch: GCN → (B, hidden_dim) → (B, fusion_dim)
@@ -539,10 +513,8 @@ class DAMSGCTAdapter(nn.Module):
 
 
 def build_dams_gct_adapter(config: dict) -> "DAMSGCTAdapter":
-    """Factory function for DAMSGCTAdapter from a config dict.
-
-    Reads the same keys as build_dams_gct so both factories share one config.
-    """
+    # Build a DAMSGCTAdapter from a config dict. It reads the same keys as
+    # build_dams_gct, so one config file drives both factories.
     model_cfg = config.get("model", {})
     gcn_cfg = model_cfg.get("graph_encoder", {})
     fusion_cfg = model_cfg.get("fusion", {})

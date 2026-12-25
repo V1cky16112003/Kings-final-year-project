@@ -1,0 +1,45 @@
+# ============================================================
+#  Path B — Self-supervised masked-feature pretraining config
+#  Pretrains the MAET encoder on pooled, UNLABELLED windows of
+#  all subjects, then fine-tune per subject with train_maet.py
+#  --pretrained-encoder.
+#
+#  The `model` and `dataset` blocks must match maet_seed_vii.yaml
+#  (especially embed_dim, depth, num_views, mixffn_start_layer_index)
+#  or the encoder state_dict keys will not align at fine-tune time.
+# ============================================================
+
+dataset:
+  name: "seed_vii"
+  data_dir: "/Volumes/inf_emotion_recognition/DataSet/SEED-VII"
+  num_classes: 7
+  eeg_dim: 310
+  eye_dim: 33
+
+model:
+  name: "maet"
+  eeg_dim: 310
+  eye_dim: 33
+  embed_dim: 64
+  depth: 3
+  num_views: 5
+  num_heads: 4
+  mlp_ratio: 4.0
+  qkv_bias: true
+  dropout: 0.1
+  attn_drop: 0.1
+  drop_path_rate: 0.1
+  layer_scale_init_values: 0.1
+  mixffn_start_layer_index: 2
+
+# ── Pretraining hyperparameters ─────────────────────────────
+pretrain:
+  mask_ratio: 0.5            # fraction of feature dims masked (per sample, per modality)
+  epochs: 100
+  batch_size: 256           # large batch OK — pool is all subjects' windows
+  learning_rate: 0.0003
+  weight_decay: 0.01
+  warmup_epochs: 10
+  num_workers: 4
+  use_amp: true
+  gradient_clip: 1.0

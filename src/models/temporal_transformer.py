@@ -1,9 +1,7 @@
-"""
-Multi-Scale Temporal Transformer
-================================
-Processes signals at multiple temporal resolutions simultaneously.
-Each scale has its own Transformer encoder; outputs are fused.
-"""
+# Multi-scale temporal transformer.
+#
+# Runs the signal through several temporal resolutions at once. Each scale gets
+# its own Transformer encoder, and the per-scale outputs are fused at the end.
 
 import math
 from typing import Dict, List, Optional, Tuple
@@ -13,7 +11,7 @@ import torch.nn as nn
 
 
 class PositionalEncoding(nn.Module):
-    """Sinusoidal positional encoding."""
+    # Sinusoidal positional encoding.
 
     def __init__(self, d_model: int, max_len: int = 5000, dropout: float = 0.1):
         super().__init__()
@@ -30,13 +28,13 @@ class PositionalEncoding(nn.Module):
         self.register_buffer("pe", pe)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """x: (batch, seq_len, d_model)"""
+        # x is (batch, seq_len, d_model).
         x = x + self.pe[:, : x.size(1)]
         return self.dropout(x)
 
 
 class TemporalTransformerEncoder(nn.Module):
-    """Single-scale Transformer encoder for temporal modelling."""
+    # Transformer encoder for one temporal scale.
 
     def __init__(
         self,
@@ -68,12 +66,7 @@ class TemporalTransformerEncoder(nn.Module):
         self.pool = nn.AdaptiveAvgPool1d(1)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """
-        Args:
-            x: (batch, seq_len, input_dim)
-        Returns:
-            (batch, d_model)
-        """
+        # x is (batch, seq_len, input_dim). Returns (batch, d_model).
         x = self.input_proj(x)      # (batch, seq_len, d_model)
         x = self.pos_enc(x)
         x = self.transformer(x)     # (batch, seq_len, d_model)
@@ -86,17 +79,15 @@ class TemporalTransformerEncoder(nn.Module):
 
 
 class MultiScaleTemporalTransformer(nn.Module):
-    """
-    Multi-scale temporal processing.
-
-    Processes the same signal at multiple temporal resolutions
-    (e.g., 1s, 3s, 5s windows) and fuses scale-wise embeddings.
-
-    This captures different temporal dynamics:
-    - Short scale (1s): rapid responses (startle, BVP peaks)
-    - Medium scale (3s): event-related changes (SCR, HR shifts)
-    - Long scale (5s): sustained states (stress build-up, mood)
-    """
+    # Multi-scale temporal processing.
+    #
+    # The same signal goes through several window sizes, say 1s, 3s and 5s, and
+    # the per-scale embeddings get fused.
+    #
+    # The point is that each scale sees a different kind of dynamic. The 1s
+    # windows pick up rapid responses like startle and BVP peaks. The 3s
+    # windows catch event-related changes such as SCRs and HR shifts. The 5s
+    # windows are for sustained states, stress building up or a shift in mood.
 
     def __init__(
         self,
@@ -143,18 +134,14 @@ class MultiScaleTemporalTransformer(nn.Module):
         multi_scale_inputs: List[torch.Tensor],
         return_scale_weights: bool = False,
     ) -> Dict[str, torch.Tensor]:
-        """
-        Args:
-            multi_scale_inputs: List of tensors, one per scale.
-                Each: (batch, seq_len_i, input_dim)
-                Different scales can have different seq_len.
-            return_scale_weights: Whether to return attention weights.
-
-        Returns:
-            Dict with:
-                'embedding': (batch, output_dim) — fused temporal embedding
-                'scale_weights': (batch, num_scales) — importance per scale
-        """
+        # multi_scale_inputs is one tensor per scale, each
+        # (batch, seq_len_i, input_dim). The seq_len is allowed to differ
+        # between scales. return_scale_weights controls whether the attention
+        # weights come back.
+        #
+        # The returned dict holds:
+        #   'embedding':     (batch, output_dim), the fused temporal embedding
+        #   'scale_weights': (batch, num_scales), how much each scale mattered
         # Encode each scale
         scale_embeddings = []
         for i, (encoder, x) in enumerate(zip(self.scale_encoders, multi_scale_inputs)):
@@ -187,17 +174,13 @@ def create_multi_scale_windows(
     scales_sec: List[float],
     sampling_rate: int,
 ) -> List[torch.Tensor]:
-    """
-    Create multi-scale windows from a signal for the temporal transformer.
-
-    Args:
-        signal: (batch, channels, total_samples) or (batch, total_samples)
-        scales_sec: List of window sizes in seconds [1.0, 3.0, 5.0]
-        sampling_rate: Signal sampling rate
-
-    Returns:
-        List of (batch, num_windows, channels) tensors, one per scale
-    """
+    # Cut a signal into the multi-scale windows the temporal transformer wants.
+    #
+    # signal is (batch, channels, total_samples), or (batch, total_samples) if
+    # there is only one channel. scales_sec gives the window sizes in seconds,
+    # e.g. [1.0, 3.0, 5.0], and sampling_rate is the signal's sample rate.
+    #
+    # Returns one (batch, num_windows, channels) tensor per scale.
     if signal.dim() == 2:
         signal = signal.unsqueeze(1)  # (batch, 1, samples)
 

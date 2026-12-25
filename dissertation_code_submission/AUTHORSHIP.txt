@@ -1,0 +1,33 @@
+AUTHORSHIP DECLARATION
+======================
+
+"I verify that I am the sole author of the programs contained in this archive, except
+where explicitly stated to the contrary"
+
+Signature: Vignesh Ram Sivakumar
+Student ID: K25033735
+Date: 5 August 2026
+
+
+STATEMENT OF EXCEPTIONS (work that is not solely my own)
+--------------------------------------------------------
+
+The following are not my own original work, and I acknowledge them here:
+
+1. src/models/maet/ (and the paper-equation variant under
+   experiments/maet_repro_ablation/paper_equation_maet/) is a re-implementation of the
+   official MAET model released by Jiang et al. for the SEED-VII paper (IEEE TAFFC 2025).
+   The original code is at https://github.com/935963004/MAET. The dissertation describes
+   and credits this replication.
+
+2. The well-known third-party libraries this project uses (PyTorch, timm, NumPy, SciPy,
+   scikit-learn, pandas, matplotlib, MNE, tqdm, PyYAML, openpyxl) are used
+   under their own licences and are not included in this archive. They are listed in
+   requirements.txt and installed via pip.
+
+3. The SEED-VII and MultiPhysio-HRC datasets belong to their respective authors and are
+   used under their licences and EULAs. They are not redistributed in this archive.
+   Standard EEG channel-montage coordinate files (for example channel_62_pos.locs) follow
+   the standard 10-20 layout that the datasets use.
+
+I wrote all other source code in this archive.

@@ -1,0 +1,8 @@
+{
+  "model": "maet",
+  "subject_id": "1",
+  "fold_idx": 0,
+  "test_accuracy": 0.3615751789976134,
+  "protocol": "paper_like",
+  "n_test_windows": 838
+}

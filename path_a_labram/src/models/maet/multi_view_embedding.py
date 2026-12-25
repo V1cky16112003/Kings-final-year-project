@@ -1,27 +1,23 @@
-"""
-Multi-View Embedding Module
-============================
-Exact replication from the official MAET GitHub repository:
-    https://github.com/935963004/MAET
-
-Takes a single feature vector x and transforms it into v token embeddings
-via a shared linear projection with a learned view-specific gating mechanism
-and batch normalization.
-"""
+# Multi-view embedding module.
+#
+# Replicated from the official MAET repository at
+# https://github.com/935963004/MAET.
+#
+# Takes one feature vector x and turns it into v token embeddings, using a
+# shared linear projection, a learned view-specific gate, and batch
+# normalisation.
 
 import torch
 import torch.nn as nn
 
 
 class MultiViewEmbedding(nn.Module):
-    """
-    Multi-View Embedding Module (official implementation).
-
-    Args:
-        input_dim:  Dimensionality of the input feature (310 for EEG, 33 for Eye)
-        output_dim: Embedding dimensionality d_e
-        heads:      Number of views v (paper uses v=5)
-    """
+    # The multi-view embedding module, official implementation.
+    #
+    # Args:
+    #     input_dim:  input feature dimension, 310 for EEG or 33 for eye
+    #     output_dim: embedding dimension d_e
+    #     heads:      number of views v, the paper uses 5
 
     def __init__(self, input_dim: int, output_dim: int, heads: int):
         super().__init__()
@@ -37,13 +33,7 @@ class MultiViewEmbedding(nn.Module):
         self.bn = nn.BatchNorm1d(output_dim)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """
-        Args:
-            x: (B, input_dim)
-
-        Returns:
-            (B, heads, output_dim)
-        """
+        # x is (B, input_dim). Returns (B, heads, output_dim).
         B, _ = x.size()
         # Shared features, repeated v times: (B, heads, d_e)
         x1 = self.transform1(x).unsqueeze(1).repeat(1, self.heads, 1)

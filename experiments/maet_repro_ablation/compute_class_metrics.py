@@ -1,10 +1,14 @@
-"""Post-hoc per-class metrics (macro-F1, per-class recall, confusion matrix) for the
-headline honest-baseline run (job 35337654, paper_equation model + paper_like protocol,
-53.40% +/- 9.77%). Reads saved predictions.json — no retraining, no HPC/dataset access.
-
-Usage:
-    python experiments/maet_repro_ablation/compute_class_metrics.py
-"""
+# Post-hoc per-class metrics for the headline honest-baseline run: macro-F1,
+# per-class recall and the confusion matrix.
+#
+# The run in question is job 35337654, paper_equation model under the
+# paper_like protocol, 53.40% +/- 9.77%.
+#
+# This reads the saved predictions.json, so there is no retraining and no need
+# for HPC or dataset access.
+#
+# Usage:
+#     python experiments/maet_repro_ablation/compute_class_metrics.py
 import json
 import os
 

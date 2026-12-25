@@ -1,0 +1,134 @@
+% =====================================================================
+%  Chapter 1 — Introduction
+%  Written last, after all technical chapters are fixed.
+% =====================================================================
+\chapter{Introduction}
+\label{ch:introduction}
+
+\section{Motivation}
+\label{sec:intro-motivation}
+
+Affective computing aims to build systems that can recognise, interpret and
+respond to human emotion, with applications in mental-health monitoring, adaptive
+education and human--robot interaction. Any such system is only as good as the
+emotion signal it consumes. The two most familiar sources of that signal are
+convenient but limited: self-report is intrusive, retrospective and easily biased
+by social expectation, while facial cues can be suppressed or feigned and in any
+case capture only what a person chooses to display. Physiological signals are
+harder to control at will. That is what makes them attractive.
+Electroencephalography (EEG) records cortical activity that correlates with
+affective state largely outside voluntary control, and eye-tracking captures
+oculomotor and pupillary responses that index attention and arousal. Because partly
+different mechanisms govern the two, combining them is more informative than either
+alone, and multimodal EEG--eye emotion recognition has become an active research
+area \cite{zheng2019emotiometer}. This dissertation works in that setting, on the
+recent SEED-VII benchmark \cite{jiang2025seed7}.
+
+None of these applications can be trusted further than the accuracy figures that
+motivate them, which is where this work starts.
+
+\section{The Problem: Reproducibility and Data Leakage}
+\label{sec:intro-problem}
+
+Machine learning has confronted a growing reproducibility crisis, in which reported
+benchmark results frequently fail to survive independent re-evaluation
+\cite{kapoor2023leakage}.
+\textit{Data leakage} is one common cause: information from the test set flows into
+training, which inflates measured performance even though the training procedure
+looks unchanged \cite{kapoor2023leakage}.
+Neurophysiological machine learning is especially exposed. Its signals are
+temporally correlated and heavily preprocessed, so an apparently innocuous choice of
+cross-validation split can place near-duplicate samples on both sides of the
+train/test boundary \cite{kapoor2023leakage}.
+
+In physiological time-series the problem is particularly hard to see. Raw EEG is
+autocorrelated, and the standard temporal-smoothing pipeline makes windows from the
+same recording segment near-identical, so a split that ignores clip boundaries
+scatters near-duplicates across the train/test divide. The model then earns an
+accuracy that measures memorisation. Published work usually describes the split in a
+sentence or two, which makes the failure easy to introduce by accident, and that in
+turn makes one well-documented counter-example worth more than another incremental
+model \cite{kapoor2023leakage}.
+
+This dissertation examines one such case. On SEED-VII, MAET reports a
+subject-dependent multimodal accuracy of \SI{71.28}{\percent} \cite{jiang2025seed7}.
+An architecture copied line-for-line from the official implementation could not
+reproduce that figure under any careful evaluation protocol. Rather than record a
+replication failure and move on, the project turned the shortfall into a question
+about the number itself: what would have to be true of the evaluation for
+\SI{71.28}{\percent} to appear? Either way the answer is worth more than the
+headline figure, because it fixes where the method's honest ceiling actually sits.
+
+\section{Research Question and Hypothesis}
+\label{sec:intro-question}
+
+The dissertation is built around a single research question:
+
+\begin{quote}
+\textit{Is the reported subject-dependent multimodal accuracy of MAET on SEED-VII
+reproducible under a leak-free evaluation protocol, and if it is not, what quantity
+of evaluation leakage accounts for the discrepancy?}
+\end{quote}
+
+The hypothesis behind it is that the gap between the honest and the reported
+accuracy is \textit{protocol-driven} rather than architecture- or capacity-driven.
+Put precisely: the reported figure should be recoverable only when windows from the
+same video clip are allowed to fall on both sides of the cross-validation split.
+Linear-dynamical-system smoothing of the differential-entropy features turns
+adjacent within-clip windows into near-duplicate vectors, so a window-level split
+leaks the test labels through sample correlation. Two predictions follow. Under an
+honest protocol, neither a more faithful architecture nor a higher-capacity model
+should close the gap; and a controlled, measurable amount of within-clip leakage
+should reproduce the reported number.
+
+\section{Contributions}
+\label{sec:intro-contributions}
+
+The dissertation makes five contributions.
+
+\begin{enumerate}
+    \item \textbf{A reproducibility critique.} The reported \SI{71.28}{\percent} is
+    shown to be a within-clip evaluation-leakage artefact. Isolating architecture,
+    feature pipeline, hyperparameters and split granularity in turn, a five-phase
+    investigation recovers the reported figure to within 0.17 percentage points, but
+    only once a controlled degree of within-clip window leakage is introduced at a
+    block size of about 44 windows, on the edge of a sharp accuracy cliff.
+
+    \item \textbf{An honest, leak-free baseline.} A corrected clip-level protocol
+    establishes the true performance ceiling: a headline paper-faithful baseline of
+    \SI{53.40}{\percent} $\pm$ \SI{9.77}{\percent}, and a fully train/test-isolated
+    robustness footnote of \SI{48.20}{\percent} $\pm$ \SI{0.90}{\percent}. A per-class
+    error analysis (macro-F1 0.5325) locates the model's strengths and weaknesses
+    across the seven emotion classes.
+
+    \item \textbf{A leakage-robustness study.} Three
+    mechanistically independent approaches, self-supervised masked-feature
+    pretraining, a graph-convolutional model (DAMS-GCT), and an intensity-aware MAET
+    variant, all remain null and converge in the same \SIrange{42}{48}{\percent}
+    region. Read together these nulls are a finding, not three disappointments.
+    Modelling choices alone cannot recover the leaked accuracy, which argues for
+    spending effort on evaluation and data practices instead of on further
+    architectural work over a saturated feature set.
+
+    \item \textbf{Cross-dataset external validation.} The leakage mechanism is
+    validated on an independent dataset, MultiPhysio-HRC (44 participants, industrial
+    human--robot-collaboration task, dry EEG without LDS smoothing from a different
+    laboratory). Window-level splitting again inflates accuracy by \SI{13.81}{pp}
+    ($p = 1.15\times10^{-8}$, $d = 1.115$), so the mechanism survives a change of
+    laboratory, feature pipeline and task domain. The honest result on this dataset
+    is a null: \SI{63.88}{\percent} against a majority-class floor of
+    \SI{61.56}{\percent}, $p = 0.448$. Evaluation leakage, in other words, can
+    manufacture an apparently strong classifier from a dataset on which the model has
+    no genuine discriminative power.
+
+    \item \textbf{A reproducibility package.} A consolidated codebase with a single
+    canonical evaluation path, pinned dependencies, fixed seeds and a documented
+    reproduction procedure makes the whole critique independently verifiable. A third
+    party can regenerate the honest numbers and re-observe the leakage effect, which
+    is the standard this thesis holds others to.
+\end{enumerate}
+
+\section{Report Structure}
+\label{sec:intro-structure}
+
+Chapter~\ref{ch:background} covers the technical background; Chapter~\ref{ch:related} positions the work in the literature; Chapter~\ref{ch:approach} sets out the methodology including the faithful replication, corrected protocol, and leakage-robustness study; Chapter~\ref{ch:results} reports all quantitative outcomes; Chapter~\ref{ch:lsep} addresses legal, social, ethical and professional (LSEP) issues; and Chapter~\ref{ch:conclusion} concludes.

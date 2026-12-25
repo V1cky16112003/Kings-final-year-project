@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""
-verify_install.py — W5 Synthetic Smoke Test
-===========================================
-Verifies that the Python environment, PyTorch, and unified model architectures
-load successfully without throwing compilation/import errors.
-
-Does NOT require the SEED-VII dataset or an active GPU.
-"""
+# W5 synthetic smoke test.
+#
+# Checks that the Python environment, PyTorch and the unified model
+# architectures all load without throwing compilation or import errors.
+#
+# Needs neither the SEED-VII dataset nor a GPU, which is the point: it can be
+# run anywhere to confirm an install before committing to a real job.
 
 import sys
 import torch

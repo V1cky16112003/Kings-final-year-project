@@ -1,0 +1,72 @@
+# ============================================================
+#  MAET on SEED-VII — Exact Replication Config
+#  Based on: Jiang et al., IEEE TAFFC 2025, Section V-A
+# ============================================================
+
+dataset:
+  name: "seed_vii"
+  data_dir: "/Volumes/inf_emotion_recognition/DataSet/SEED-VII"
+  num_classes: 7
+  num_subjects: 20
+  num_sessions: 4      # 4 sessions; folds are clip-level, mixing ALL sessions
+                       # (paper §III-C: each fold = 5 clips from each session;
+                       #  NOT leave-one-session-out)
+  num_videos: 80       # 80 video stimuli total (20 per session)
+
+  # Feature dimensions (from paper Section IV-B)
+  eeg_dim: 310         # 62 channels × 5 frequency bands
+  eye_dim: 33          # 31 eye features + 2 pupil diameter stats
+
+# ── MAET Model hyperparameters (from paper Section V-A) ──────
+model:
+  name: "maet"
+  eeg_dim: 310
+  eye_dim: 33
+  embed_dim: 64              # d_e; paper tunes {32, 64}
+  depth: 3                   # total depth = La + Lm = 2 + 1
+  num_views: 5               # v = 5 multi-view tokens (eeg_seq_len & eye_seq_len)
+  num_heads: 4               # h = 4 attention heads
+  mlp_ratio: 4.0             # FFN hidden = 4 * embed_dim
+  qkv_bias: true             # BEiT-style separate q/v bias
+  dropout: 0.1
+  attn_drop: 0.1
+  drop_path_rate: 0.1
+  layer_scale_init_values: 0.1   # Layer scale gamma initialisation
+  mixffn_start_layer_index: 2    # Layers 0,1 = Adaptive; layer 2 = Mixture
+
+# ── Training hyperparameters ────────────────────────────────
+training:
+  # Subject-dependent: 4-fold CV per subject
+  evaluation_mode: "subject_dependent"
+  num_folds: 4
+
+  optimizer: "adamw"
+  learning_rate: 0.0001      # paper tunes {3e-5, 1e-4, 3e-4}
+  weight_decay: 0.01         # paper tunes {1e-4, 1e-2, 1e-1}
+
+  batch_size: 64             # paper uses 64 for subject-dependent
+  epochs: 200
+  patience: 30               # early stopping on val accuracy (val split from train folds)
+  val_frac: 0.2              # fraction of training CLIPS held out for validation
+  num_workers: 2             # keep low — HPC DataLoader warning at 4
+
+  # Scheduler
+  scheduler: "cosine_warmup"
+  warmup_epochs: 10
+
+  # Gradient
+  gradient_clip: 1.0
+  gradient_accumulation_steps: 1
+
+  # HPC optimisation
+  use_amp: true
+  compile: true
+  num_workers: 4
+
+# ── Hyperparameter tuning grid (paper Section V-A ranges) ────
+# Used only with `python train_maet.py --tune`. The search uses a clip-level
+# validation split carved from the training folds; the test fold is never seen.
+tuning:
+  lr_grid: [0.00003, 0.0001, 0.0003]
+  wd_grid: [0.0001, 0.01, 0.1]
+  embed_dim_grid: [32, 64]

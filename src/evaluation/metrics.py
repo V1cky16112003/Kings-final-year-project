@@ -1,6 +1,5 @@
-"""
-Evaluation Metrics — Classification, regression, and uncertainty-specific.
-"""
+# Evaluation metrics: the classification and regression ones, plus the metrics
+# specific to uncertainty.
 
 import logging
 from typing import Dict, List, Optional

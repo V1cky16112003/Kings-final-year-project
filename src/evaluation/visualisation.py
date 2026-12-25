@@ -1,6 +1,4 @@
-"""
-Visualisation Utilities — Plots for model analysis.
-"""
+# Plotting helpers used for model analysis.
 
 import os
 import logging
@@ -83,7 +81,7 @@ def plot_training_history(history, title="Training History", save_path=None):
 
 def plot_graph_adjacency(adj_matrix, channel_names=None, title="Learned Adjacency",
                          save_path=None):
-    """Visualise the learned graph adjacency matrix."""
+    # Draw the learned graph adjacency matrix as a heatmap.
     fig, ax = plt.subplots(figsize=(10, 8))
     labels = channel_names or [f"Ch{i}" for i in range(adj_matrix.shape[0])]
     # Truncate labels if too many
@@ -105,7 +103,7 @@ def plot_graph_adjacency(adj_matrix, channel_names=None, title="Learned Adjacenc
 
 def plot_spatial_attention(weights, channel_names=None, title="Channel Attention",
                            save_path=None):
-    """Bar chart of per-channel spatial attention weights."""
+    # Bar chart of the per-channel spatial attention weights.
     fig, ax = plt.subplots(figsize=(14, 5))
     labels = channel_names or [f"Ch{i}" for i in range(len(weights))]
     colors = plt.cm.viridis(weights / (weights.max() + 1e-10))

@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""
-train.py — DAMS-GCT Training Script
-=====================================
-Train the uncertainty-aware DAMS-GCT on SEED-VII or MultiPhysio-HRC.
-
-Usage:
-    python train.py --config configs/seed_vii.yaml
-    python train.py --config configs/multiphysio_hrc.yaml --epochs 200 --batch-size 128
-"""
+# Training script for DAMS-GCT.
+#
+# Trains the uncertainty-aware DAMS-GCT on either SEED-VII or MultiPhysio-HRC.
+#
+# Usage:
+#     python train.py --config configs/seed_vii.yaml
+#     python train.py --config configs/multiphysio_hrc.yaml --epochs 200 --batch-size 128
 
 import argparse
 import logging
@@ -86,9 +84,9 @@ def main():
         logger.error("No subjects loaded!")
         sys.exit(1)
 
-    # ── Preprocessing ───────────────────────────────────────────────────────
+    # Preprocessing
     # Both SEED-VII (DE features) and MultiPhysio-HRC in 'features' mode
-    # provide pre-windowed data — skip sliding-window segmentation.
+    # provide pre-windowed data, skip sliding-window segmentation.
     # Only MultiPhysio-HRC in 'filtered' mode (raw 256 Hz signals) needs
     # the full Preprocessor pipeline.
     dataset_name  = config["dataset"]["name"]

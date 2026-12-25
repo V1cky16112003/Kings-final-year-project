@@ -1,65 +1,65 @@
 #!/usr/bin/env python3
-"""
-run_split_method_comparison.py — W1: isolate the 34.34% vs 53.40% inconsistency
-================================================================================
-Two different "zero-leakage" numbers exist in this investigation:
-
-  - 34.34% — subjects 1-3, from run_partial_leakage.py's block_size=clip unit.
-    That pipeline uses: paper_equation model variant, GLOBAL per-subject
-    z-score fit on ALL windows before the split (includes test windows in the
-    z-score statistics), fixed 200 epochs with NO early stopping/val, and
-    StratifiedKFold(shuffle=True) splitting over whole clips.
-
-  - 53.40% — full 20 subjects, from train_maet.py's run_evaluation(): the
-    official model variant (src/models/maet/), z-score fit on INNER-TRAIN
-    ONLY per fold, val-based early stopping (test fold never touched for
-    selection), and the deterministic clip_to_fold() mapping
-    (fold = ((video_idx-1) % 20) // 5).
-
-These differ in at least FOUR confounded ways at once: subject set, model
-variant, z-score leakage, training/early-stopping protocol, AND the
-fold-assignment mechanism itself (StratifiedKFold-over-clips vs
-clip_to_fold()). This script isolates ONLY the last one: it holds the
-canonical honest protocol fixed (official model, train-only z-score,
-val-based early stopping — i.e. run_evaluation()'s exact per-fold logic,
-reused verbatim) and swaps ONLY the fold-assignment mechanism, on the SAME
-subject set, so any accuracy delta between the two methods can only be
-attributed to how folds are assigned, not to the other three confounds.
-
-Two fold-assignment methods compared:
-  - clip_to_fold      : the paper's deterministic 4-clips-per-session-per-fold
-                        mapping (train_maet.py's clip_to_fold()).
-  - stratified_clip   : StratifiedKFold(shuffle=True) over whole clips
-                        (block_size=clip in run_partial_leakage.py's sense),
-                        emotion-stratified, using the same seed(s) as the
-                        canonical harness's val split.
-
-Also supports averaging over multiple seeds (W1 requirement: the previously
-reported std was subject-variance only; this adds the missing seed-noise
-axis), via --seeds.
-
-src/models/maet/, MAET model.py, and train_maet.py are never modified — this
-script only imports from train_maet.py and reimplements the per-fold loop
-locally with an injected fold-id source, exactly the pattern already used by
-run_partial_leakage.py and run_window_level_split.py in this directory.
-
-Usage
------
-  # Smoke test: subject 1, 2 seeds, few epochs
-  python experiments/maet_repro_ablation/run_split_method_comparison.py \
-      --data-dir <SEED-VII> --subject 1 --epochs 3 --seeds 42,43 \
-      --output-dir runs/w1_split_smoke
-
-  # Full W1 diagnostic: subjects 1-3 (fast), 3 seeds, full epochs
-  python experiments/maet_repro_ablation/run_split_method_comparison.py \
-      --data-dir <SEED-VII> --subject 1,2,3 --seeds 42,43,44 \
-      --output-dir runs/w1_split_comparison_1_3
-
-  # Full-20 apples-to-apples reconfirmation (the real W1 deliverable)
-  python experiments/maet_repro_ablation/run_split_method_comparison.py \
-      --data-dir <SEED-VII> --seeds 42,43,44 \
-      --output-dir runs/w1_split_comparison_full20
-"""
+# W1: isolate the 34.34% against 53.40% inconsistency.
+#
+# Two different "zero-leakage" numbers turned up in this investigation:
+#
+#   34.34%, on subjects 1-3, from run_partial_leakage.py's block_size=clip
+#   unit. That pipeline uses the paper_equation model variant, a GLOBAL
+#   per-subject z-score fit over ALL windows before the split (so the test
+#   windows are inside the z-score statistics), a fixed 200 epochs with no
+#   early stopping and no val, and StratifiedKFold(shuffle=True) over whole
+#   clips.
+#
+#   53.40%, on the full 20 subjects, from train_maet.py's run_evaluation().
+#   That uses the official model variant from src/models/maet/, a z-score fit
+#   on INNER-TRAIN ONLY within each fold, val-based early stopping with the
+#   test fold never touched for selection, and the deterministic clip_to_fold()
+#   mapping, fold = ((video_idx-1) % 20) // 5.
+#
+# So the two differ in at least four confounded ways at once: the subject set,
+# the model variant, the z-score leakage, the training and early-stopping
+# protocol, and on top of all that the fold-assignment mechanism itself,
+# StratifiedKFold-over-clips against clip_to_fold().
+#
+# This script isolates only the last of those. It pins the canonical honest
+# protocol (official model, train-only z-score, val-based early stopping, which
+# is run_evaluation()'s per-fold logic reused verbatim) and swaps nothing but
+# the fold-assignment mechanism, on the same subject set. Any accuracy delta
+# that survives can therefore only come from how folds are assigned.
+#
+# The two methods being compared:
+#   clip_to_fold      the paper's deterministic 4-clips-per-session-per-fold
+#                     mapping, from train_maet.py.
+#   stratified_clip   StratifiedKFold(shuffle=True) over whole clips, which is
+#                     block_size=clip in run_partial_leakage.py's sense,
+#                     emotion-stratified, on the same seeds the canonical
+#                     harness uses for its val split.
+#
+# --seeds averages over several seeds. W1 asked for this because the previously
+# reported std captured subject variance only, leaving the seed-noise axis
+# missing.
+#
+# src/models/maet/, MAET model.py and train_maet.py are never modified. This
+# script imports from train_maet.py and reimplements the per-fold loop locally
+# with an injected fold-id source, the same pattern run_partial_leakage.py and
+# run_window_level_split.py already use in this directory.
+#
+# Usage
+# -----
+#   # Smoke test: subject 1, 2 seeds, few epochs
+#   python experiments/maet_repro_ablation/run_split_method_comparison.py \
+#       --data-dir <SEED-VII> --subject 1 --epochs 3 --seeds 42,43 \
+#       --output-dir runs/w1_split_smoke
+#
+#   # Full W1 diagnostic: subjects 1-3 (fast), 3 seeds, full epochs
+#   python experiments/maet_repro_ablation/run_split_method_comparison.py \
+#       --data-dir <SEED-VII> --subject 1,2,3 --seeds 42,43,44 \
+#       --output-dir runs/w1_split_comparison_1_3
+#
+#   # Full-20 apples-to-apples reconfirmation, the actual W1 deliverable
+#   python experiments/maet_repro_ablation/run_split_method_comparison.py \
+#       --data-dir <SEED-VII> --seeds 42,43,44 \
+#       --output-dir runs/w1_split_comparison_full20
 
 import argparse
 import json
@@ -99,16 +99,17 @@ HONEST_BASELINE_FULL20 = 0.5340  # run_evaluation(), full 20 subjects, job 35337
 
 
 def fold_ids_clip_to_fold(video_ids: np.ndarray, labels: np.ndarray, seed: int) -> np.ndarray:
-    """The canonical, deterministic mapping already used by run_evaluation()."""
+    # The canonical deterministic mapping, the one run_evaluation() already uses.
     return np.array([clip_to_fold(int(v)) for v in video_ids], dtype=np.int64)
 
 
 def fold_ids_stratified_clip(video_ids: np.ndarray, labels: np.ndarray, seed: int) -> np.ndarray:
-    """StratifiedKFold(shuffle=True) over WHOLE CLIPS (block_size=clip),
-    emotion-stratified, broadcast to windows. This is the fold-assignment
-    mechanism used by run_partial_leakage.py's block_size=clip unit, isolated
-    from that pipeline's other protocol differences.
-    """
+    # StratifiedKFold(shuffle=True) over WHOLE CLIPS, i.e. block_size=clip,
+    # emotion-stratified, then broadcast back out to windows.
+    #
+    # This is exactly the fold-assignment mechanism from run_partial_leakage.py's
+    # block_size=clip unit, pulled out on its own and away from that pipeline's
+    # other protocol differences.
     clips = np.unique(video_ids)
     clip_label = np.array([labels[video_ids == c][0] for c in clips])
     skf = StratifiedKFold(n_splits=NUM_FOLDS, shuffle=True, random_state=seed)
@@ -127,12 +128,13 @@ FOLD_METHODS = {
 
 
 def run_one_method(subjects, config, device, method_name, fold_id_fn, val_frac, seed, out_dir):
-    """Exact replica of train_maet.run_evaluation()'s per-fold logic (val-based
-    early stopping, train-only z-score, official build_maet model), but with
-    the fold assignment swapped from subj['fold_ids'] to fold_id_fn(...).
-    Kept verbatim to run_evaluation() on purpose -- the only intentional delta
-    is the fold-id source.
-    """
+    # A replica of train_maet.run_evaluation()'s per-fold logic: val-based
+    # early stopping, train-only z-score, the official build_maet model. The
+    # one change is that the fold assignment comes from fold_id_fn(...) instead
+    # of subj['fold_ids'].
+    #
+    # Keeping the rest verbatim is deliberate. The fold-id source is meant to
+    # be the only difference, otherwise the comparison means nothing.
     all_subject_accs, per_subject = [], {}
 
     for subj in subjects:

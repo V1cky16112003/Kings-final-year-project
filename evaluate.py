@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""
-evaluate.py — Model Evaluation & Visualisation
-"""
+# Model evaluation and the plots that go with it.
 
 import argparse
 import json

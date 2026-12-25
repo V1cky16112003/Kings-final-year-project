@@ -1,20 +1,20 @@
-"""
-demo/app.py — W4 CPU Inference Demo with Calibrated Confidence
-==============================================================
-Run:
-    streamlit run demo/app.py
-
-Requires demo_artifacts/ produced by experiment/w4_inference_demo/export_checkpoint.py
-(run on the HPC and synced back with sync_from_hpc.sh).
-
-The demo loads a trained MAET or DAMS-GCT checkpoint, a held-out test fold's
-feature windows (all genuinely unseen by that checkpoint), and a window picked
-by the user; it then runs 30 MC-Dropout forward passes to produce a calibrated
-confidence estimate alongside the class prediction and uncertainty decomposition.
-
-This is the engineering artefact / viva showpiece described in the dissertation
-roadmap (W4). It is intentionally simple: no auth, no cloud, CPU-only.
-"""
+# W4 CPU inference demo, with calibrated confidence.
+#
+# Run:
+#     streamlit run demo/app.py
+#
+# Needs demo_artifacts/, which comes out of
+# experiment/w4_inference_demo/export_checkpoint.py, run on the HPC and synced
+# back with sync_from_hpc.sh.
+#
+# The demo loads a trained MAET or DAMS-GCT checkpoint together with a held-out
+# test fold's feature windows, all of which that checkpoint genuinely never
+# saw. The user picks a window, and 30 MC-Dropout forward passes then give a
+# calibrated confidence estimate alongside the class prediction and the
+# uncertainty decomposition.
+#
+# This is the engineering artefact and viva showpiece from W4 of the
+# dissertation roadmap. Simple on purpose: no auth, no cloud, CPU only.
 
 import json
 import os
@@ -24,7 +24,7 @@ import numpy as np
 import streamlit as st
 import torch
 
-# ── path setup ───────────────────────────────────────────────────────────────
+# path setup
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
@@ -33,7 +33,7 @@ from src.models.maet import build_maet
 from src.models.dams_gct import build_dams_gct_adapter
 from src.inference.mc_dropout import predict_with_uncertainty
 
-# ── constants ─────────────────────────────────────────────────────────────────
+# constants
 EMOTION_LABELS = ["😊 Happy", "😢 Sad", "😨 Fear", "🤢 Disgust",
                   "😲 Surprise", "😠 Anger", "😐 Neutral"]
 EMOTION_KEYS = ["happy", "sad", "fear", "disgust", "surprise", "anger", "neutral"]
@@ -53,7 +53,7 @@ N_MC_SAMPLES = 30
 UNCERTAINTY_THRESHOLD = 0.30   # predictive entropy above this → "low confidence" warning
 
 
-# ── helpers ──────────────────────────────────────────────────────────────────
+# helpers
 
 @st.cache_data(show_spinner="Loading demo artifacts …")
 def load_artifacts(art_dir):
@@ -61,8 +61,11 @@ def load_artifacts(art_dir):
         config = json.load(f)
     with open(os.path.join(art_dir, "norm_stats.json")) as f:
         stats = {k: np.array(v, dtype=np.float32) for k, v in json.load(f).items()}
-    tw = np.load(os.path.join(art_dir, "test_windows.npz"))
-    return config, stats, tw
+    # Read the arrays out of the NpzFile before returning. The NpzFile itself
+    # wraps an open file handle, which st.cache_data cannot pickle.
+    with np.load(os.path.join(art_dir, "test_windows.npz")) as npz:
+        windows = {k: npz[k] for k in npz.files}
+    return config, stats, windows
 
 
 @st.cache_resource(show_spinner="Rebuilding model from checkpoint …")
@@ -86,7 +89,7 @@ def normalize_window(eeg, eye, stats):
     return eeg_n, eye_n
 
 
-# ── page ──────────────────────────────────────────────────────────────────────
+# page
 
 st.set_page_config(
     page_title="Multimodal Emotion Demo",
@@ -101,7 +104,7 @@ st.caption(
     "[K25033735 — King's College London FYP, 2026]"
 )
 
-# ── sidebar ───────────────────────────────────────────────────────────────────
+# sidebar
 
 with st.sidebar:
     st.header("Settings")
@@ -159,7 +162,7 @@ with st.sidebar:
         0.0, 2.5, UNCERTAINTY_THRESHOLD, step=0.05,
     )
 
-# ── main panel ────────────────────────────────────────────────────────────────
+# main panel
 
 try:
     config, stats, tw = load_artifacts(art_dir)

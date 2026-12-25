@@ -1,0 +1,70 @@
+DATASET ACCESS
+==============
+
+Why the datasets are not in this archive
+----------------------------------------
+
+The SEED-VII dataset is over 100 GB, which is far past anything I could attach to a
+KEATS submission. It also comes with a licence that does not let me pass it on. Both
+reasons are independent, and either one on its own would rule out including it here.
+
+The copy I worked from is held on the King's CREATE HPC research data storage, not on
+my own machine. The YAML files under configs/ carry the paths to it: see
+configs/hpc_seed_vii.yaml for the HPC location the SLURM jobs in scripts/ actually read
+from.
+
+MultiPhysio-HRC, used for the external validation in Chapter 5, is likewise not included
+and is obtained separately under its own licence.
+
+
+How to obtain SEED-VII
+----------------------
+
+SEED-VII is distributed by the BCMI laboratory at Shanghai Jiao Tong University:
+
+    https://bcmi.sjtu.edu.cn/home/seed/seed-vii.html
+
+Access is by application. I completed their End User Licence Agreement, and once it was
+approved they sent a private download link. That link is tied to my application and the
+EULA does not permit me to share it or redistribute the data, so it is deliberately not
+reproduced anywhere in this archive. Anyone wanting to re-run the experiments needs to
+submit their own EULA through the page above.
+
+The dataset paper is Jiang et al., "SEED-VII: A Multimodal Dataset of Six Basic Emotions
+with Continuous Labels for Emotion Recognition", IEEE Transactions on Affective
+Computing, 2025.
+
+
+What the code expects
+---------------------
+
+Once you have your own copy, point data_dir in the relevant config at the extracted
+folder. The loaders in src/data/seed_vii_loader.py and the loader in train_maet.py read
+this layout:
+
+    SEED-VII/
+      EEG_features/{subject}.mat        keys de_LDS_1 .. de_LDS_80, each (T, 5, 62)
+      EYE_features/{subject}.mat        keys '1' .. '80', each (T, 33)
+      save_info/*_save_info.csv         per-clip emotion label and intensity score
+      emotion_label_and_stimuli_order.xlsx
+
+There are 20 subjects, 80 video clips each across 4 sessions, and 7 emotion classes.
+The EEG side is 62 channels by 5 frequency bands, which the loader flattens to the
+310-dim differential-entropy vector the models take.
+
+
+What can still be checked without the data
+------------------------------------------
+
+The absence of the dataset does not make the results unverifiable.
+
+verify_install.py runs offline with no dataset and no GPU. It builds both MAET and
+DAMS-GCT and pushes synthetic tensors through them, which confirms the architectures and
+the environment are intact.
+
+hpc_evidence/ holds the raw outputs behind every number reported in the dissertation:
+the result JSONs, the per-subject and per-fold accuracies, and the HPC job logs. Those
+were produced by the runs described in REPRODUCE.md, so the reported figures can be
+traced back to their source without re-running anything.
+
+The unit tests under tests/ also run without the dataset, using synthetic fixtures.

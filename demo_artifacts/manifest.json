@@ -1,0 +1,17 @@
+{
+  "protocol": "paper_like",
+  "subject_id": "1",
+  "fold_idx": 0,
+  "models": {
+    "maet": {
+      "dir": "demo_artifacts/maet/subject_1_fold_0",
+      "test_accuracy": 0.3615751789976134,
+      "n_test_windows": 838
+    },
+    "dams_gct": {
+      "dir": "demo_artifacts/dams_gct/subject_1_fold_0",
+      "test_accuracy": 0.41646778042959426,
+      "n_test_windows": 838
+    }
+  }
+}

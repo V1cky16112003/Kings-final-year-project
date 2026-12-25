@@ -1,27 +1,29 @@
 #!/usr/bin/env python3
-"""
-check_calibration.py — W4: is the MC-Dropout confidence actually calibrated?
-============================================================================
-Consumes the artifacts produced by export_checkpoint.py (after they've been
-rsynced back from HPC) and reports Expected Calibration Error (ECE) plus a
-reliability diagram, computed over the held-out showcase test windows using
-Monte Carlo Dropout uncertainty.
-
-ECE = sum_b (|B_b|/N) * | acc_b - conf_b |
-where predictions are binned by their MC-Dropout mean confidence into B equal-
-width bins, acc_b is the empirical accuracy in bin b, conf_b the mean confidence
-in bin b.  Lower is better; ECE==0 means confidence perfectly tracks accuracy.
-
-Output:
-    experiments/w4_inference_demo/figures/<model>_reliability.png
-    prints ECE, mean confidence, accuracy, and the predictive-entropy gap
-    between correct vs. incorrect predictions (uncertainty should be higher
-    on wrong predictions if it is useful at all).
-
-Usage:
-    python check_calibration.py --artifacts demo_artifacts/maet/subject_1_fold_0 \
-        --model maet --n-samples 30 --device cpu
-"""
+# W4: is the MC-Dropout confidence actually calibrated?
+#
+# Takes the artifacts export_checkpoint.py produces, once they have been
+# rsynced back from the HPC, and reports the Expected Calibration Error along
+# with a reliability diagram. Both are computed over the held-out showcase test
+# windows using Monte Carlo Dropout uncertainty.
+#
+# ECE = sum_b (|B_b|/N) * | acc_b - conf_b |
+#
+# Predictions are binned by their MC-Dropout mean confidence into B equal-width
+# bins. acc_b is the empirical accuracy inside bin b, conf_b the mean
+# confidence there. Lower is better, and an ECE of 0 means confidence tracks
+# accuracy perfectly.
+#
+# Output:
+#     experiments/w4_inference_demo/figures/<model>_reliability.png
+#
+# It also prints the ECE, mean confidence, accuracy, and the predictive-entropy
+# gap between correct and incorrect predictions. That last one is the real test
+# of whether the uncertainty is worth anything: it should be higher on the
+# wrong predictions.
+#
+# Usage:
+#     python check_calibration.py --artifacts demo_artifacts/maet/subject_1_fold_0 \
+#         --model maet --n-samples 30 --device cpu
 
 import argparse
 import json
@@ -64,7 +66,7 @@ def normalize(eeg, eye, norm):
 
 
 def expected_calibration_error(confidences, correctness, n_bins=10):
-    """ECE over equal-width confidence bins in [0,1]."""
+    # ECE over equal-width confidence bins spanning [0, 1].
     bins = np.linspace(0.0, 1.0, n_bins + 1)
     ece, totals = 0.0, 0.0
     rows = []

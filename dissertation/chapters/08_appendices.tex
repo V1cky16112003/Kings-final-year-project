@@ -1,0 +1,414 @@
+% =====================================================================
+%  Appendix A — Code Repository and Reproducibility
+% =====================================================================
+\chapter{Code Repository and Reproducibility}
+\label{app:code}
+
+The full source code for this project, covering the MAET replication, the
+partial-leakage block-size sweep, the DAMS-GCT implementation, the
+self-supervised pretraining pipeline and the IA-MAET variants, is submitted
+as a zip archive in the supplemental files submission zone on KEATS.
+
+The MAET architecture was reimplemented to match the official reference
+implementation line-for-line; the upstream repository is publicly
+available at:
+
+\begin{center}
+\url{https://github.com/935963004/MAET}
+\end{center}
+
+A self-contained reproduction guide (\texttt{REPRODUCE.md}) sits at the root
+of that archive. It lists pinned package versions, fixed random
+seeds, dataset paths, and an offline installation self-test
+(\texttt{verify\_install.py}) that can be run without GPU access to
+confirm the environment before submitting a cluster job. All trained
+checkpoints and $z$-score standardisation statistics are exportable via
+\texttt{export\_checkpoint.py} for independent verification.
+
+% =====================================================================
+%  Appendix B — Complete Experiment Log
+% =====================================================================
+\chapter{Complete Experiment Log}
+\label{app:experiments}
+
+Table~\ref{tab:all-experiments} records every experiment attempted during
+the project, including those discarded at an early stage. The purpose is
+to give an honest account of the full investigative path, so that the
+reader can see which directions were explored and why they were continued,
+stopped, or scoped out, rather than reading only the subset of results
+that were promoted to the main chapters. The ``Outcome'' column records
+the empirical result where one was obtained; ``Retained'' records whether
+the experiment was reported in the main body (Yes), used as a diagnostic
+or footnote (Footnote), stopped before full evaluation (Discarded), or
+excluded on a principled scoping decision (Scoped out).
+
+\begingroup
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{p{4.2cm} p{2.2cm} p{2.6cm} p{2.0cm} p{3.4cm}}
+\caption{Complete log of all experiments conducted in this project, in
+approximate chronological order; see the introductory text above for column
+definitions.}
+\label{tab:all-experiments} \\
+\toprule
+\textbf{Experiment} &
+\textbf{Phase / Stage} &
+\textbf{Outcome} &
+\textbf{Retained?} &
+\textbf{Reason for decision} \\
+\midrule
+\endfirsthead
+\multicolumn{5}{c}{\tablename~\ref{tab:all-experiments} (continued)} \\
+\toprule
+\textbf{Experiment} &
+\textbf{Phase / Stage} &
+\textbf{Outcome} &
+\textbf{Retained?} &
+\textbf{Reason for decision} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\textit{Continued on next page}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+%--- Broken-protocol run ------------------------------------------------
+Initial MAET run: leave-one-session-out CV, global $z$-score, early
+stopping on test fold &
+Pre-investigation &
+$39.3\% \pm 9.4\%$ &
+Footnote &
+Three simultaneous protocol faults (wrong CV, leaky $z$-score, test-set
+model selection); retained as diagnostic starting point only \\
+\addlinespace
+
+%--- Phase 1 ------------------------------------------------------------
+Phase 1: $2\times2$ architecture $\times$ protocol ablation (official vs.\
+paper-equation model; clean vs.\ paper-like protocol); all 20 subjects &
+Phase 1 &
+$47.59$--$55.13\%$ across four cells &
+Yes &
+Separates architecture effect ($\approx$0.5\,pp) from protocol effect
+($\approx$7\,pp); neither closes the gap to $71.28\%$ \\
+\addlinespace
+
+%--- Phase 2 ------------------------------------------------------------
+Phase 2: DE feature-pipeline audit (loading, window counts, clip-label
+distribution, LDS smoothing) &
+Phase 2 &
+Verification only; no accuracy figure &
+Yes &
+Confirmed pipeline faithful; ruled out feature representation as source
+of the gap \\
+\addlinespace
+
+%--- Phase 3 ------------------------------------------------------------
+Phase 3: 18-configuration hyperparameter grid search (learning rate
+$\times$ weight decay $\times$ embedding dimension); all 20 subjects &
+Phase 3 &
+Best: $53.40\% \pm 9.77\%$ (lr $3\!\times\!10^{-4}$, wd
+$10^{-4}$, dim 64) &
+Yes (headline baseline) &
+HP tuning yields no reliable net gain; winning config adopted as
+reference for all subsequent experiments \\
+\addlinespace
+
+%--- Phase 4 ------------------------------------------------------------
+Phase 4: Window-level $k$-fold split (ignores clip identity entirely);
+three-subject screen (subjects 1--3) &
+Phase 4 &
+$100.00\%$ on every subject and fold &
+Yes (diagnostic) &
+Perfect memorisation confirms LDS-smoothed DE windows within a clip are
+near-duplicates; proves leakage can fully explain the gap \\
+\addlinespace
+
+%--- Phase 5 ------------------------------------------------------------
+Phase 5: Partial-leakage block-size sweep ($b \in
+\{32,40,44,48,52,56,64,96\}$); all 20 subjects &
+Phase 5 (central finding) &
+$71.45\%$ at $b\!=\!44$; 23\,pp cliff between $b\!=\!44$ and
+$b\!=\!64$ &
+Yes &
+Reproduces paper's $71.28\%$ to within $0.17$\,pp at a single fragile
+operating point; establishes the leakage--accuracy curve \\
+\addlinespace
+
+%--- Capacity check -----------------------------------------------------
+Capacity check: embedding dimension raised to 256; all 20 subjects &
+Supplementary &
+$54.79\%$ ($+1.38$\,pp over baseline) &
+Footnote &
+Rules out model capacity as the source of the honest-baseline shortfall \\
+\addlinespace
+
+%--- Oracle ceiling -----------------------------------------------------
+Oracle HP ceiling: best of 18 HP configs selected per subject post hoc &
+Supplementary &
+$58.21\%$ &
+Footnote &
+Non-operational upper bound still 13\,pp short of target; rules out
+tuning as the source of the gap \\
+\addlinespace
+
+%--- Table VI cross-check -----------------------------------------------
+Cross-check against source paper Table VI (unfiltered features, LDS
+disabled) &
+Supplementary &
+$52.86\%$ vs.\ paper's comparable figure &
+Footnote &
+Confirms pipeline faithfulness; gap belongs to evaluation protocol, not
+implementation \\
+\addlinespace
+
+%--- Fold-assignment audit ----------------------------------------------
+Fold-assignment audit: \texttt{clip\_to\_fold()} vs.\ stratified
+$k$-fold over whole clips &
+Supplementary &
+$3.55$\,pp delta &
+Footnote &
+Difference is within seed-noise floor; fold-assignment scheme is not the
+source of the honest-baseline ambiguity \\
+\addlinespace
+
+%--- Fully isolated protocol --------------------------------------------
+Fully train/test-isolated protocol: train-only $z$-score, validation-based
+early stopping, 3-seed average; all 20 subjects &
+Robustness check &
+$48.20\% \pm 0.90\%$ &
+Footnote &
+5\,pp below headline baseline; gap is itself a methodological finding
+about early stopping on small validation sets \\
+\addlinespace
+
+%--- SSL scratch --------------------------------------------------------
+Self-supervised masked-feature pretraining, training from scratch &
+Phase 2 study (SSL) &
+$42.83\%$ (3 subjects, go/no-go gate) &
+Yes (null) &
+No gain; labelled data already dense at subject level \\
+\addlinespace
+
+%--- SSL finetune -------------------------------------------------------
+Self-supervised masked-feature pretraining, fine-tuning pretrained
+encoder &
+Phase 2 study (SSL) &
+$42.48\%$ (3 subjects, go/no-go gate) &
+Yes (null) &
+Does not beat training from scratch; triggers no-go condition \\
+\addlinespace
+
+%--- SSL frozen probe ---------------------------------------------------
+Self-supervised masked-feature pretraining, frozen linear probe &
+Phase 2 study (SSL) &
+$31.38\%$ (3 subjects, go/no-go gate) &
+Yes (null) &
+Representation unsuitable for linear probing on this task \\
+\addlinespace
+
+%--- DAMS-GCT honest ----------------------------------------------------
+DAMS-GCT (graph-convolutional spatial encoder + cross-modal attention +
+MC-Dropout); honest protocol; all 20 subjects &
+Phase 2 study &
+$42.34\% \pm 7.73\%$ &
+Yes (null) &
+Graph prior does not recover the leakage gap; confirms honest ceiling is
+not architecture-limited \\
+\addlinespace
+
+%--- DAMS-GCT leaky -----------------------------------------------------
+DAMS-GCT under leaky protocol (block size $\approx$44); all 20 subjects &
+Supplementary &
+$66.85\% \pm 4.13\%$ ($+22.82$\,pp inflation over the same model scored at
+$b=64$ by the sweep harness, $44.03\%$, rather than over the $42.34\%$ native
+run above) &
+Yes &
+Inflation nearly identical to MAET ($+23.19$\,pp); confirms leakage is a
+property of the data-partitioning scheme, not the architecture \\
+\addlinespace
+
+%--- IA-MAET ------------------------------------------------------------
+Intensity-Aware MAET: four variants (baseline, intensity-weighted loss,
+auxiliary regression head, class-weighted loss); honest protocol; all 20
+subjects; 3-seed means &
+Phase 2 study &
+$47.12$--$48.37\%$ across variants &
+Yes (null) &
+Auxiliary intensity signal provides no gain over the honest baseline;
+convergent null with SSL and DAMS-GCT \\
+\addlinespace
+
+%--- Feature A ----------------------------------------------------------
+Feature A: within-block temporal-delta variant of DE features; kill-gate
+(3 subjects, 3 seeds) &
+Kill-gate &
+No signal in smoke screen &
+Discarded &
+Effect below seed-noise floor; not promoted to full-cohort evaluation \\
+\addlinespace
+
+%--- Feature B ----------------------------------------------------------
+Feature B: spectral--spatial band-channel squeeze-and-excitation gate
+over the $5\times62$ DE tensor; kill-gate (3 subjects, 3 seeds) &
+Kill-gate &
+$-1.07$\,pp vs.\ baseline &
+Discarded &
+Effect within seed-noise band; not promoted to full-cohort evaluation \\
+\addlinespace
+
+%--- Feature C ----------------------------------------------------------
+Feature C: band-graph tokeniser with per-band graph convolution and
+spatial-attention pooling; kill-gate (3 subjects, 3 seeds) &
+Kill-gate &
+No signal in smoke screen &
+Discarded &
+Effect below seed-noise floor; not promoted to full-cohort evaluation \\
+\addlinespace
+
+%--- Evidential uncertainty ---------------------------------------------
+Evidential deep learning \cite{sensoy2018evidential} uncertainty path: Dirichlet
+classification and Normal-inverse-Gamma regression heads &
+Engineering &
+Implemented in \texttt{src/\allowbreak models/\allowbreak uncertainty.py} &
+Scoped out &
+Not adopted; retained in codebase for potential future use \\
+\addlinespace
+
+%--- LaBraM / raw-EEG ---------------------------------------------------
+Raw-EEG foundation models (LaBraM and related) &
+Scoped out &
+N/A &
+Scoped out &
+Require raw EEG input; project has access only to 310-dimensional
+LDS-smoothed DE features; data constraint, not a negative judgement \\
+\addlinespace
+
+%--- Feature ablation ---------------------------------------------------
+Feature-ablation study: modality and frequency-band ablation (8
+conditions); five representative subjects; single seed &
+Supplementary &
+EEG-only: $-8.15$\,pp; eye-only: $-6.76$\,pp; largest single-band
+effect: $-1.46$\,pp ($\gamma$) &
+Yes &
+Confirms both modalities genuinely contribute; no single frequency band
+is individually critical \\
+\addlinespace
+
+%--- External validation on a second dataset -----------------------------
+Dataset selection for external validation: MultiPhysio-HRC vs SEED-IV/V &
+External validation &
+MultiPhysio-HRC selected &
+Yes &
+SEED-IV is near drop-in but shares SEED-VII's laboratory and
+feature-extraction pipeline, making it the weaker claim; MultiPhysio-HRC
+is fully independent and already available, with no data-access
+application on the critical path \\
+
+Join-integrity audit of the published MultiPhysio-HRC feature tables &
+External validation &
+Trial match rate: 448/824 naive (54.4\%); 575/824 with
+\texttt{Repetition}$+1$; 724/824 adding \texttt{Class.lower()};
+\textbf{732/824 (88.8\%)} adding the task-name alias &
+Yes &
+\texttt{Repetition} is 0-indexed in the EEG table but 1-indexed in the
+label table; task-name casing differs between them; and one task is named
+\texttt{vr-job-sim} in one table and \texttt{vr-job simulator} in the
+other. All three corrections are required, and the loader asserts a
+minimum joined-trial count rather than degrading silently \\
+
+Target-label selection for MultiPhysio-HRC (per-participant median split,
+$\geq 4$ trials per class) &
+External validation &
+STAI 45 participants (44 after final load checks); NASA 46; Mental Demand 43;
+Dominance 31; Valence 28; Arousal 27 &
+Yes &
+STAI-Y1 chosen: the SAM 1--5 scales tie heavily at the median and strand
+roughly 40\% of the cohort below the four-trials-per-class threshold
+required for a stratified four-fold split at trial level \\
+
+Facial action units as a second modality for MultiPhysio-HRC &
+External validation &
+Not attempted &
+Scoped out &
+\texttt{aus\_data.csv} carries no window index (frame-level rows only),
+so alignment to the 5\,s EEG windows would rest on an unverified
+frame-ordering assumption \\
+
+Peripheral physiological features as a second modality &
+External validation &
+Not attempted &
+Scoped out &
+Computed over 60\,s windows against the EEG's 5\,s; broadcasting them
+across the twelve windows they span would manufacture the very
+within-trial leakage the experiment measures \\
+
+\end{longtable}
+\endgroup
+
+% =====================================================================
+%  Appendix C — Published Benchmark Reference Tables
+% =====================================================================
+\chapter{Published Benchmark Reference Tables}
+\label{app:reftables}
+
+The two tables below are reference material transcribed from the source paper
+\cite{jiang2025seed7} and referred to from Chapter~\ref{ch:related}. They are
+placed here rather than in the main text because neither carries an argument of
+its own: Table~\ref{tab:rw-datasets} situates SEED-VII among the public corpora,
+and Table~\ref{tab:rw-methods} records the reported leaderboard whose top entry
+Chapter~\ref{ch:results} sets out to explain.
+
+\begin{table}[h]
+    \centering
+    \caption{Public EEG emotion datasets collected with video stimuli, adapted from
+    Table~I of \cite{jiang2025seed7}. ``Subj./sess.'' is the number of subjects and
+    the total number of recording sessions; the EEG column gives channel count and
+    raw sampling rate.}
+    \label{tab:rw-datasets}
+    \small
+    \begin{tabular}{@{}lllS[table-format=5.0]lll@{}}
+        \toprule
+        Dataset & Subj./sess. & Videos & {Stimulus (s)} & EEG (ch/Hz)
+            & Cont.\ labels & Emotion states \\
+        \midrule
+        MAHNOB-HCI & 27/27   & 20 &  1628 & 32/256   & No  & Valence, arousal \\
+        DEAP \cite{koelstra2012deap}
+                   & 32/32   & 40 &  2400 & 32/512   & No  & Valence, arousal, liking \\
+        DREAMER    & 23/23   & 18 &  3582 & 14/128   & No  & Valence, arousal, dominance \\
+        SEED \cite{zheng2015investigating}
+                   & 15/45   & 15 &  3394 & 62/1000  & No  & 3 discrete \\
+        FACED      & 123/123 & 28 &  1876 & 32/250   & No  & 9 discrete \\
+        HR-EEG4EMO & 27/27   & 13 &  2015 & 257/1000 & No  & 2 discrete \\
+        MPED       & 23/23   & 28 &  5444 & 62/1000  & No  & 7 discrete \\
+        \midrule
+        SEED-VII \cite{jiang2025seed7}
+                   & 20/80   & 80 & 14097 & 62/1000  & Yes & 7 discrete \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{table}[h]
+    \centering
+    \caption{Subject-dependent seven-class accuracy (\%) on SEED-VII, as reported in
+    Tables~III and~IV of \cite{jiang2025seed7}. EEG figures use all five
+    differential-entropy bands. A dash means the source does not report that
+    method--modality pair.}
+    \label{tab:rw-methods}
+    \begin{tabular}{lS[table-format=2.2]S[table-format=2.2]S[table-format=2.2]}
+        \toprule
+        Method & {EEG} & {Eye} & {EEG + Eye} \\
+        \midrule
+        $k$-nearest neighbours     & 36.43 & 36.01 & 40.44 \\
+        Hierarchical CNN           & 52.42 & {---} & {---}  \\
+        RGNN \cite{zhong2022eeg}      & 48.50 & {---} & {---}  \\
+        Transformer                & 56.04 & {---} & {---}  \\
+        GCN with channel attention & 58.04 & {---} & {---}  \\
+        Bimodal deep autoencoder   & {---} & {---} & 61.55 \\
+        Emotion Transformer Fusion & {---} & {---} & 65.30 \\
+        VigilanceNet               & {---} & {---} & 62.93 \\
+        \midrule
+        MAET \cite{jiang2025seed7} & 58.11 & 50.31 & 71.28 \\
+        \bottomrule
+    \end{tabular}
+\end{table}

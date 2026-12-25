@@ -1,0 +1,30 @@
+--extra-index-url https://download.pytorch.org/whl/cu118
+
+# Versions pinned to the KCL CREATE HPC `emotion_env` conda environment that
+# produced every result reported in the dissertation. Python 3.10.20.
+# The CUDA 11.8 wheels come from the extra index above; on a CPU-only machine
+# drop the `+cu118` suffixes and the extra-index-url line.
+
+# Core Deep Learning (Optimised for KCL HPC CUDA 11.8)
+torch==2.5.1+cu118
+torchvision==0.20.1+cu118
+torchaudio==2.5.1+cu118
+
+# Data processing and math
+numpy==2.2.6
+pandas==2.3.3
+scipy==1.15.3
+scikit-learn==1.7.2
+
+# Visualisation and utilities
+matplotlib==3.10.8
+tqdm==4.67.3
+pyyaml==6.0.3
+openpyxl==3.1.5
+
+# Data-specific libraries
+mne==1.11.0
+timm==1.0.26         # Required for MAET: DropPath, trunc_normal_
+
+# Optional: For remote notebooks to the HPC
+jupyterlab==4.5.6

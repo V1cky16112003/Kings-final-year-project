@@ -1,0 +1,29 @@
+# configs/ia_maet.yaml — IA-MAET (winning MAET HPs: lr=3e-4, wd=1e-4, dim=64)
+model:
+  eeg_dim: 310
+  eye_dim: 33
+  embed_dim: 64
+  num_views: 5
+  num_heads: 4
+  depth: 3
+  mlp_ratio: 4.0
+  qkv_bias: true
+  dropout: 0.1
+  attn_drop: 0.1
+  drop_path_rate: 0.1
+  layer_scale_init_values: 0.1
+  mixffn_start_layer_index: 2
+dataset:
+  num_classes: 7
+training:
+  epochs: 200
+  batch_size: 64
+  learning_rate: 0.0003
+  weight_decay: 0.0001
+  warmup_epochs: 10
+  patience: 30
+  num_workers: 2
+  use_amp: true
+  gradient_clip: 1.0
+loss:
+  lambda_intensity: 0.3

@@ -1,0 +1,176 @@
+% =====================================================================
+%  MSc Data Science Dissertation — King's College London
+%  Leakage-Aware Multimodal Emotion Recognition on SEED-VII
+%  Vignesh Ram Sivakumar (K25033735)
+%
+%  Compile:  pdflatex main -> bibtex main -> pdflatex main -> pdflatex main
+%
+%  NOTE ON CITATIONS: natbib author-year (\citep, \citealp).
+%  Bibliography is a manual thebibliography in chapters/99_bibliography.tex,
+%  ordered and formatted to APA 7th edition with DOIs.
+% =====================================================================
+\documentclass[11pt,a4paper]{report}
+
+% ---- Geometry & spacing (KCL: 1.5 cm margins, single line spacing) ----
+\usepackage[margin=1.5cm]{geometry}
+\usepackage{setspace}
+\singlespacing
+
+% ---- Encoding & fonts ----
+\usepackage[utf8]{inputenc}
+% NOTE: [T1]{fontenc} is deliberately NOT loaded. With this TeX installation
+% (no lmodern, no cm-super), T1 forces the EC fonts, which exist only as
+% METAFONT bitmaps -- pdfTeX then embeds them as Type 3 bitmap fonts. Those
+% render poorly when zoomed or printed and carry no Unicode mapping at all, so
+% text extraction silently drops ligatures: "findings" came out as "ndings",
+% "differences" as "dierences", "floor" as "oor". That breaks copy-paste and
+% corrupts what plagiarism-detection software reads from the submitted PDF.
+% Staying on OT1 keeps the Type 1 Computer Modern fonts, which embed correctly.
+% The only real cost is hyphenation of accented words, and this text is English.
+\input{glyphtounicode}
+\pdfgentounicode=1
+
+% For the same reason, keep every glyph out of the TS1 text-companion font: this
+% installation ships tcrm* only as METAFONT bitmaps, so any TS1 character is
+% embedded as a Type 3 font with no Unicode mapping and vanishes from extracted
+% text. The itemize bullet and the section sign are the only two TS1 glyphs this
+% document would otherwise use. The bullet is redirected to CMSY (Type 1) here;
+% the section sign is written as \ensuremath{\mathsection} at each use site.
+\renewcommand{\labelitemi}{\ensuremath{\bullet}}
+
+% ---- Maths ----
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+% ---- Figures, tables, units ----
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,shapes.geometric}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{caption}
+\usepackage{siunitx}
+\sisetup{detect-weight=true, detect-family=true}
+
+% ---- Citations (numbered [N], manual bibliography in Word-doc order) ----
+\usepackage{cite}
+\renewcommand{\bibname}{References}
+
+% ---- Hyperlinks (load late) ----
+\usepackage[hidelinks]{hyperref}
+
+% ---- Graphics search paths (figures live outside dissertation/) ----
+\graphicspath{{../experiments/maet_repro_ablation/figures/}{../}{figures/}}
+
+\begin{document}
+
+% =====================================================================
+%  COVER PAGE
+% =====================================================================
+\begin{titlepage}
+\centering
+\vspace*{2cm}
+
+{\LARGE\bfseries Multimodal Emotion Recognition on SEED-VII:\\[0.3em]
+A Reproducibility Critique of Reported EEG--Eye Benchmarks\\[0.3em]
+and an Honest Leak-Free Baseline\par}
+
+\vspace{2.5cm}
+
+{\Large Vignesh Ram Sivakumar\par}
+{\large Student ID: K25033735\par}
+
+\vspace{2cm}
+
+{\large MSc Data Science\par}
+{\large King's College London\par}
+
+\vspace{1.5cm}
+
+{\large Supervisor: Helen Yannakoudakis\par}
+
+\vspace{2.5cm}
+
+{\large Word count (main body): 13,829\par}
+\vspace{0.5cm}
+{\large Submission date: 4 August 2026\par}
+
+\vfill
+
+{\normalsize A dissertation submitted in partial fulfilment of the requirements\\
+for the degree of MSc Data Science.\par}
+
+\end{titlepage}
+
+% =====================================================================
+%  FRONT MATTER (excluded from the 15,000-word main-body count)
+% =====================================================================
+\pagenumbering{roman}
+
+\input{chapters/00_abstract}
+
+\input{chapters/00_originality_avowal}
+
+\input{chapters/00_acknowledgements}
+
+\tableofcontents
+\listoffigures
+\addcontentsline{toc}{chapter}{List of Figures}
+\listoftables
+\addcontentsline{toc}{chapter}{List of Tables}
+
+% ---- Nomenclature (alphabetical glossary) ----
+\chapter*{Nomenclature}
+\addcontentsline{toc}{chapter}{Nomenclature}
+\begin{description}
+  \item[BCS]  British Computer Society
+  \item[CI]   Confidence interval
+  \item[CLS]  Classification token
+  \item[CV]   Cross-validation
+  \item[DAMS-GCT] Dual-stream Adaptive Masked Self-supervised Graph Convolutional Transformer
+  \item[DE]   Differential entropy
+  \item[ECE]  Expected calibration error
+  \item[EEG]  Electroencephalography
+  \item[GCN]  Graph convolutional network
+  \item[HRC]  Human--robot collaboration
+  \item[IA-MAET] Intensity-Aware Multimodal Adaptive Emotion Transformer
+  \item[IET]  Institution of Engineering and Technology
+  \item[LDS]  Linear dynamical system
+  \item[LSEP] Legal, social, ethical and professional (issues)
+  \item[MAET] Multimodal Adaptive Emotion Transformer
+  \item[MC]   Monte Carlo
+  \item[MLP]  Multi-layer perceptron
+  \item[MSE]  Mean squared error
+  \item[NLP]  Natural language processing
+  \item[pp]   Percentage points
+  \item[SEED-VII] SJTU Emotion EEG Dataset (seven-class edition)
+  \item[SSL]  Self-supervised learning
+\end{description}
+
+% =====================================================================
+%  MAIN BODY (Introduction -> Conclusion; counts toward 15,000 words)
+% =====================================================================
+\clearpage
+\pagenumbering{arabic}
+
+\input{chapters/01_introduction}
+\input{chapters/02_background}
+\input{chapters/03_related_work}
+\input{chapters/04_approach}
+\input{chapters/05_results}
+\input{chapters/06_lsep}
+\input{chapters/07_conclusion}
+
+% =====================================================================
+%  REFERENCES
+% =====================================================================
+\input{chapters/99_bibliography}
+
+% =====================================================================
+%  APPENDICES
+% =====================================================================
+\appendix
+\input{chapters/08_appendices}
+
+\end{document}

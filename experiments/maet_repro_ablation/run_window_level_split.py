@@ -1,46 +1,46 @@
 #!/usr/bin/env python3
-"""
-run_window_level_split.py — testing the window-level split leakage hypothesis
-==============================================================================
-After the 2x2 ablation and the HP sweep (Plan B / Plan A), architecture
-(~0.5pp), protocol (~7pp), and HP tuning (~5.5pp) together still leave ~11-16pp
-of the SEED-VII Table IV gap (71.28%) unexplained.
-
-The leading remaining hypothesis: our CV splits at CLIP level (all windows of
-a video stay entirely in train or test). If the paper instead splits at WINDOW
-level -- randomly assigning individual 1-second DE windows to folds -- then
-windows from the SAME clip can appear in both train and test. Adjacent windows
-within a clip are highly autocorrelated (same stimulus, seconds apart), so a
-window-level split leaks near-duplicate information into training and would
-inflate reported accuracy without changing anything about the model.
-
-This script holds the winning config from Plan A (paper_equation model,
-paper_like protocol, lr=3e-4/wd=1e-4/dim=64 by default) fixed, and swaps ONLY
-the fold-assignment granularity:
-    clip-level  (existing conditions, fold = ((video-1)%20)//5, from
-                 train_maet.load_seed_vii_for_maet)
-    window-level (THIS script: StratifiedKFold over individual windows,
-                 ignoring clip identity entirely)
-
-Both use the same paper-like normalisation (global per-subject z-score fit
-before the split) and the same fixed-epoch, no-early-stopping training loop
-(train_one_fold with val_*=None), so a difference in accuracy isolates the
-effect of split granularity.
-
-src/models/maet/ and MAET model.py are never modified.
-
-Usage
------
-  # Smoke test: subject 1, 3 epochs:
-  python experiments/maet_repro_ablation/run_window_level_split.py \
-      --data-dir <SEED-VII> --subject 1 --epochs 3 \
-      --output-dir runs/window_split_smoke
-
-  # Subjects 1-3 (matches the Plan A HP-sweep subjects for apples-to-apples):
-  python experiments/maet_repro_ablation/run_window_level_split.py \
-      --data-dir <SEED-VII> --subject 1,2,3 \
-      --output-dir runs/window_split_1_3
-"""
+# Testing the window-level split leakage hypothesis.
+#
+# After the 2x2 ablation and the HP sweep, architecture (~0.5pp), protocol
+# (~7pp) and HP tuning (~5.5pp) between them still leave 11-16pp of the
+# SEED-VII Table IV gap at 71.28% unaccounted for.
+#
+# The leading remaining hypothesis concerns split granularity. Our CV splits at
+# CLIP level, so all windows of a video stay entirely in train or entirely in
+# test. If the paper instead splits at WINDOW level, assigning individual
+# 1-second DE windows to folds at random, then windows from the same clip can
+# land in both train and test. Windows adjacent within a clip are heavily
+# autocorrelated, being the same stimulus seconds apart, so a window-level
+# split feeds near-duplicate information into training and would inflate the
+# reported accuracy without the model changing at all.
+#
+# This script pins the winning config from Plan A (paper_equation model,
+# paper_like protocol, lr=3e-4, wd=1e-4, dim=64 by default) and swaps only the
+# fold-assignment granularity:
+#     clip-level    the existing conditions, fold = ((video-1)%20)//5, from
+#                   train_maet.load_seed_vii_for_maet
+#     window-level  this script, StratifiedKFold over individual windows,
+#                   ignoring clip identity entirely
+#
+# Both use the same paper-like normalisation, a global per-subject z-score fit
+# before the split, and the same fixed-epoch, no-early-stopping training loop
+# via train_one_fold with val_*=None. So whatever accuracy difference appears
+# isolates the effect of split granularity.
+#
+# src/models/maet/ and MAET model.py are never modified.
+#
+# Usage
+# -----
+#   # Smoke test: subject 1, 3 epochs:
+#   python experiments/maet_repro_ablation/run_window_level_split.py \
+#       --data-dir <SEED-VII> --subject 1 --epochs 3 \
+#       --output-dir runs/window_split_smoke
+#
+#   # Subjects 1-3, matching the Plan A HP-sweep subjects for a like-for-like
+#   # comparison:
+#   python experiments/maet_repro_ablation/run_window_level_split.py \
+#       --data-dir <SEED-VII> --subject 1,2,3 \
+#       --output-dir runs/window_split_1_3
 
 import argparse
 import json
@@ -80,13 +80,14 @@ TARGET_ACCURACY = 0.7128
 
 
 def run_window_level(subjects, config, device, variant, seed, out_dir):
-    """4-fold CV per subject with a WINDOW-level (not clip-level) random split.
-
-    Normalisation: global per-subject z-score fit on ALL windows before the
-    split (paper-like convention -- matches the clip-level paper_like
-    condition so the only variable is split granularity).
-    Training: fixed epochs, no val, no early stopping (paper_like convention).
-    """
+    # 4-fold CV per subject, with a WINDOW-level random split rather than a
+    # clip-level one.
+    #
+    # Normalisation is a global per-subject z-score fit over ALL windows before
+    # the split, the paper-like convention. That matches the clip-level
+    # paper_like condition deliberately, so split granularity stays the only
+    # variable. Training is fixed epochs, no val split, no early stopping,
+    # again paper-like.
     os.makedirs(out_dir, exist_ok=True)
     per_subject_acc, per_subject_folds, predictions = {}, {}, {}
     all_accs = []

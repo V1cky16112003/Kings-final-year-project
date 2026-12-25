@@ -1,0 +1,89 @@
+# ============================================================
+#  MultiPhysio-HRC Dataset Configuration
+#  Based on README.md (SUPSI / Automation Robotics Machines Lab)
+# ============================================================
+
+dataset:
+  name: "multiphysio_hrc"
+  data_dir: "data/raw/multiphysio_hrc"
+
+  # ── Loader mode ───────────────────────────────────────────
+  # "features" (recommended): load pre-extracted flat CSVs from features/
+  # "filtered":               load per-subject-per-task CSVs from physiological_data/filtered/
+  loader_mode: "features"
+
+  # ── Modality toggles ──────────────────────────────────────
+  include_eeg:     true   # eeg_features_5s.csv
+  include_bio:     true   # bio_features_60s.csv (HRV, EDA, EMG, RESP)
+  include_facial:  true   # aus_data.csv (Facial Action Units)
+  include_speech:  false  # speech_features.csv (MFCCs, shimmer — optional)
+  include_nlp:     false  # nlp_embeddings.csv  (sentence embeddings — optional)
+
+  # ── EEG hardware (Bitbrain Diadem dry EEG) ───────────────
+  # 12 channels: AF7 Fp1 Fp2 AF8 F3 F4 P3 P4 PO7 O1 O2 PO8
+  signals:
+    eeg:
+      num_channels: 12
+      sampling_rate: 256
+      channels: ["AF7", "Fp1", "Fp2", "AF8", "F3", "F4",
+                 "P3",  "P4",  "PO7", "O1",  "O2",  "PO8"]
+      device: "Bitbrain Diadem"
+    ecg:
+      num_channels: 1
+      sampling_rate: 256
+      placement: "V2"
+    eda:
+      num_channels: 1
+      sampling_rate: 256
+      placement: "index+middle finger (non-dominant)"
+    emg:
+      num_channels: 1
+      sampling_rate: 256
+      muscle: "right trapezius"
+    resp:
+      num_channels: 1
+      sampling_rate: 256
+      placement: "chest band"
+
+  # ── Participants ──────────────────────────────────────────
+  participants:
+    day1: 52
+    day2: 42
+    age_mean: 27.98
+    age_std: 10.22
+
+  # ── Tasks ─────────────────────────────────────────────────
+  tasks:
+    day1: ["rest", "stroop_easy", "stroop_hard", "nback",
+           "arithmetic", "hanoi", "breathing", "vr_plank"]
+    day2: ["rest", "manual_disassembly", "robot_disassembly"]
+
+  # ── Labels (questionnaire-based ground truth) ────────────
+  labels:
+    stress:
+      source: "STAI-Y1"           # State-Trait Anxiety Inventory
+      type: "continuous"
+      binarise: true              # Split at median → 2 classes
+      num_classes: 2
+    cognitive_load:
+      source: "NASA-TLX"          # Task Load Index
+      type: "continuous"
+      tertiles: true              # 3 classes: low/medium/high
+      num_classes: 3
+    emotion:
+      source: "SAM"               # Self-Assessment Manikin
+      dimensions: ["valence", "arousal", "dominance"]
+      scale: [1, 9]               # 9-point SAM scale
+      type: "dimensional"
+    nars:
+      source: "NARS"              # Negative Attitudes toward Robots Scale
+
+  # ── Classification task (primary) ────────────────────────
+  # stress binary (0=low, 1=high) is the primary classification target
+  num_classes: 2
+  primary_label: "stress"         # or "cognitive_load", "valence", "arousal"
+
+  # ── Feature window sizes (from pre-extracted CSVs) ───────
+  feature_windows:
+    bio_window_sec: 60            # bio_features_60s.csv — 60-second windows
+    eeg_window_sec: 5             # eeg_features_5s.csv  — 5-second windows

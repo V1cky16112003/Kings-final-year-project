@@ -1,24 +1,24 @@
-"""
-Paper-equation MAET variant
-===========================
-A separate model variant for the reproducibility ablation. It is IDENTICAL to
-the official MAET (`src/models/maet/`) except for the changes listed in the
-paper equations that the official GitHub code does not implement:
-
-    1. Multi-View Embedding: v independent linear projections + one shared
-       sigmoid gate (paper Eqs. 1-3) instead of one shared projection + v gates.
-    2. Attention scale = 1 / sqrt(embed_dim) (paper Eq. 5) instead of the
-       official head_dim ** -0.5.
-    3. LayerScale disabled (plain residuals) — the gamma_1/gamma_2 layer-scale
-       trick is unreported in the paper.
-    4. Stochastic depth / DropPath disabled.
-    5. Dropout / attention dropout disabled unless explicitly overridden.
-
-Everything else — CLS tokens, type/positional embeddings, Adaptive+Mixture
-block routing, attention-based CLS fusion, classification heads, weight init —
-is reused verbatim from the official package (imported, never edited), so the
-ablation isolates exactly the five differences above.
-"""
+# The paper-equation MAET variant.
+#
+# A separate model variant for the reproducibility ablation. It is identical to
+# the official MAET in src/models/maet/ apart from five things the paper's
+# equations specify but the official GitHub code does not implement:
+#
+#     1. Multi-view embedding: v independent linear projections and one shared
+#        sigmoid gate (paper Eqs. 1-3), rather than one shared projection and v
+#        gates.
+#     2. Attention scale of 1 / sqrt(embed_dim) (paper Eq. 5), rather than the
+#        official head_dim ** -0.5.
+#     3. LayerScale off, so plain residuals. The gamma_1/gamma_2 layer-scale
+#        trick never appears in the paper.
+#     4. Stochastic depth and DropPath off.
+#     5. Dropout and attention dropout off unless explicitly overridden.
+#
+# Everything else is imported verbatim from the official package and never
+# edited: the CLS tokens, the type and positional embeddings, the
+# Adaptive+Mixture block routing, the attention-based CLS fusion, the
+# classification heads, the weight init. That is what lets the ablation isolate
+# exactly the five differences above and nothing else.
 
 import math
 
@@ -34,10 +34,16 @@ from src.models.maet.maet import Fusion
 from experiments.maet_repro_ablation.paper_equation_maet.embedding import (
     PaperMultiViewEmbedding,
 )
+from experiments.maet_repro_ablation.paper_equation_maet.band_attention import (
+    BandChannelSEGate,
+)
+from experiments.maet_repro_ablation.paper_equation_maet.band_graph import (
+    BandGraphTokenizer,
+)
 
 
 class PaperEquationMAET(nn.Module):
-    """MAET with the five paper-equation changes (see module docstring)."""
+    # MAET carrying the five paper-equation changes listed at the top of the file.
 
     def __init__(
         self,
@@ -57,10 +63,50 @@ class PaperEquationMAET(nn.Module):
         mixffn_start_layer_index=2,
         norm_layer=nn.LayerNorm,
         use_abs_pos_emb=False,
+        use_band_se=False,        # Feature B: spectral-spatial band-channel SE gate
+        se_reduction=2,
+        se_num_bands=5,
+        se_num_channels=62,
+        use_band_graph=False,     # Feature C: per-band spatial GNN tokenizer
+        bg_gcn_hidden=64,
+        bg_num_bands=5,
+        bg_num_channels=62,
+        bg_locs_path=None,
+        bg_channel_names=None,
     ):
         super().__init__()
         self.use_abs_pos_emb = use_abs_pos_emb
         norm_layer = norm_layer or partial(nn.LayerNorm, eps=1e-6)
+
+        # Feature B (council decision, 12 Jul 2026): near-identity-init SE gate
+        # over (band, channel) applied to raw EEG DE features before embedding.
+        # No-op at init -> preserves the reproduced 71.45% leaky baseline as a
+        # clean ablation starting point. See band_attention.py for rationale.
+        self.band_se = (
+            BandChannelSEGate(
+                num_bands=se_num_bands,
+                num_channels=se_num_channels,
+                reduction=se_reduction,
+            )
+            if use_band_se
+            else None
+        )
+
+        # Feature C (16 Jul 2026): per-band spatial GNN tokenizer.
+        # Replaces eeg_transform entirely when enabled, outputs (B,5,embed_dim)
+        # matching eeg_seq_len=num_views=5 so nothing downstream changes.
+        self.band_graph = (
+            BandGraphTokenizer(
+                num_bands=bg_num_bands,
+                num_channels=bg_num_channels,
+                embed_dim=embed_dim,
+                gcn_hidden=bg_gcn_hidden,
+                locs_path=bg_locs_path,
+                channel_names=bg_channel_names,
+            )
+            if use_band_graph
+            else None
+        )
 
         # Paper-equation attention scale = 1 / sqrt(embed_dim) (Eq. 5).
         # Passed to every Block -> Attention; the official Attention honours an
@@ -136,7 +182,12 @@ class PaperEquationMAET(nn.Module):
 
     def forward_features(self, eeg, eye):
         if eeg is not None:
-            eeg = self.eeg_transform(eeg)
+            if self.band_se is not None:
+                eeg = self.band_se(eeg)
+            if self.band_graph is not None:
+                eeg = self.band_graph(eeg)   # (B,310) -> (B,5,embed_dim), replaces eeg_transform
+            else:
+                eeg = self.eeg_transform(eeg)
             eeg_cls_tokens = self.eeg_cls_token.expand(eeg.size(0), -1, -1)
         if eye is not None:
             eye = self.eye_transform(eye)
@@ -187,23 +238,22 @@ class PaperEquationMAET(nn.Module):
         return self.head(fused)
 
     def forward(self, eeg=None, eye=None, alpha_=0):
-        """Returns {'logits': (B, C), 'probs': (B, C)} to match train_maet.py."""
+        # Returns {'logits': (B, C), 'probs': (B, C)}, matching train_maet.py.
         logits = self.forward_features(eeg, eye)
         probs = torch.softmax(logits, dim=-1)
         return {"logits": logits, "probs": probs}
 
 
 def build_paper_equation_maet(config: dict) -> PaperEquationMAET:
-    """Factory mirroring build_maet, but for the paper-equation variant.
-
-    The four regularisation knobs (dropout, attn-drop, drop-path, layer-scale)
-    are OFF by default and only re-enabled via an optional `model.paper_equation`
-    override block in the YAML, e.g.:
-
-        model:
-          paper_equation:
-            dropout: 0.1          # explicit override
-    """
+    # Mirrors build_maet, but builds the paper-equation variant.
+    #
+    # The four regularisation knobs (dropout, attn-drop, drop-path,
+    # layer-scale) default to off. Turning any of them back on takes an
+    # optional model.paper_equation override block in the YAML:
+    #
+    #     model:
+    #       paper_equation:
+    #         dropout: 0.1          # explicit override
     model_cfg = config.get("model", {})
     dataset_cfg = config.get("dataset", {})
     pe = model_cfg.get("paper_equation", {})  # optional explicit overrides
@@ -224,4 +274,16 @@ def build_paper_equation_maet(config: dict) -> PaperEquationMAET:
         attn_drop_rate=pe.get("attn_drop", 0.0),
         drop_path_rate=pe.get("drop_path_rate", 0.0),
         layer_scale_init_values=pe.get("layer_scale_init_values", None),
+        # Feature B: spectral-spatial band-channel SE gate (off by default).
+        use_band_se=pe.get("use_band_se", False),
+        se_reduction=pe.get("se_reduction", 2),
+        se_num_bands=pe.get("se_num_bands", 5),
+        se_num_channels=pe.get("se_num_channels", 62),
+        # Feature C: per-band spatial GNN tokenizer (off by default).
+        use_band_graph=pe.get("use_band_graph", False),
+        bg_gcn_hidden=pe.get("bg_gcn_hidden", 64),
+        bg_num_bands=pe.get("bg_num_bands", 5),
+        bg_num_channels=pe.get("bg_num_channels", 62),
+        bg_locs_path=pe.get("bg_locs_path", None),
+        bg_channel_names=dataset_cfg.get("eeg", {}).get("channels", None),
     )

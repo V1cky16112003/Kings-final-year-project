@@ -1,8 +1,5 @@
-"""
-Evidential Uncertainty Heads
-============================
-Dirichlet-based classification + NIG regression for uncertainty decomposition.
-"""
+# Evidential uncertainty heads: Dirichlet-based classification and NIG
+# regression, both there to decompose the uncertainty.
 
 import torch
 import torch.nn as nn
@@ -11,10 +8,9 @@ from typing import Dict, Tuple
 
 
 class EvidentialClassifier(nn.Module):
-    """
-    Dirichlet Prior Network for classification with uncertainty.
-    Outputs α params → decomposes aleatoric vs. epistemic uncertainty.
-    """
+    # Dirichlet prior network, for classification that also reports its own
+    # uncertainty. It outputs the alpha parameters, which is what lets the
+    # aleatoric and epistemic parts be separated.
 
     def __init__(self, input_dim: int = 256, num_classes: int = 7, dropout: float = 0.3):
         super().__init__()
@@ -67,10 +63,9 @@ class EvidentialClassifier(nn.Module):
 
 
 class EvidentialRegressor(nn.Module):
-    """
-    Normal-Inverse Gamma regression for continuous V/A/D prediction.
-    Sampling-free uncertainty decomposition.
-    """
+    # Normal-inverse-gamma regression, for predicting continuous valence,
+    # arousal and dominance. The uncertainty decomposition here needs no
+    # sampling.
 
     def __init__(self, input_dim: int = 256, output_dim: int = 3, dropout: float = 0.3):
         super().__init__()

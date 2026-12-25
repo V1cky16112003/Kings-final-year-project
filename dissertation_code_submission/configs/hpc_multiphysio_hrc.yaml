@@ -1,0 +1,101 @@
+# ============================================================
+#  MultiPhysio-HRC — HPC Configuration (KCL CREATE)
+#  Overrides data_dir to point to project scratch storage.
+#  Use with: python train.py --config configs/hpc_multiphysio_hrc.yaml
+# ============================================================
+
+dataset:
+  name: "multiphysio_hrc"
+  data_dir: "/scratch/prj/inf_emotion_recognition/DataSet/Multiphysio HRC"
+
+  # ── Loader mode ───────────────────────────────────────────
+  loader_mode: "features"
+
+  # ── Modality toggles ──────────────────────────────────────
+  include_eeg:     true
+  include_bio:     true
+  include_facial:  true
+  include_speech:  false
+  include_nlp:     false
+
+  # ── EEG hardware (Bitbrain Diadem dry EEG) ───────────────
+  signals:
+    eeg:
+      num_channels: 12
+      sampling_rate: 256
+      channels: ["AF7", "Fp1", "Fp2", "AF8", "F3", "F4",
+                 "P3",  "P4",  "PO7", "O1",  "O2",  "PO8"]
+      device: "Bitbrain Diadem"
+    ecg:
+      num_channels: 1
+      sampling_rate: 256
+    eda:
+      num_channels: 1
+      sampling_rate: 256
+    emg:
+      num_channels: 1
+      sampling_rate: 256
+    resp:
+      num_channels: 1
+      sampling_rate: 256
+
+  # ── Participants ──────────────────────────────────────────
+  participants:
+    day1: 52
+    day2: 42
+
+  # ── Tasks ─────────────────────────────────────────────────
+  tasks:
+    day1: ["rest", "stroop_easy", "stroop_hard", "nback",
+           "arithmetic", "hanoi", "breathing", "vr_plank"]
+    day2: ["rest", "manual_disassembly", "robot_disassembly"]
+
+  # ── Labels ────────────────────────────────────────────────
+  labels:
+    stress:
+      source: "STAI-Y1"
+      type: "continuous"
+      binarise: true
+      num_classes: 2
+    cognitive_load:
+      source: "NASA-TLX"
+      type: "continuous"
+      tertiles: true
+      num_classes: 3
+    emotion:
+      source: "SAM"
+      dimensions: ["valence", "arousal", "dominance"]
+      scale: [1, 9]
+      type: "dimensional"
+
+  num_classes: 2
+  primary_label: "stress"
+
+  feature_windows:
+    bio_window_sec: 60
+    eeg_window_sec: 5
+
+model:
+  uncertainty:
+    # Use classification for binary stress prediction
+    method: "evidential_cls"
+
+training:
+  compile: false
+  batch_size: 64
+  epochs: 100
+  learning_rate: 0.0001
+  optimiser: "adamw"
+  weight_decay: 0.0001
+  gradient_clip: 1.0
+  warmup_epochs: 10
+  early_stopping:
+    patience: 20
+    min_delta: 0.001
+    monitor: "val_loss"
+  loss:
+    classification: "focal"
+    focal_alpha: 0.25
+    focal_gamma: 2.0
+    evidential_lambda: 0.1
+    regression: "evidential_nig"
